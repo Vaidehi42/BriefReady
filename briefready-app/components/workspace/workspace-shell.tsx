@@ -45,11 +45,13 @@ import {
   type AnalyzeResponse,
   type Brief,
   type ClarificationQuestion,
+  type IndustryId,
 } from '@/lib/api'
 import {
   analyzeDeterministic,
   getDeterministicExamples,
   getDeterministicSample,
+  getIndustryOptions,
 } from '@/lib/deterministic-engine'
 import type { ClarificationLogEntry, DeliverableEntry } from '@/lib/export'
 import { getDemoSession, signOutDemo, updateDemoPreferences, updateDemoProfile, type DemoSession } from '@/lib/auth-service'
@@ -202,8 +204,54 @@ interface SidebarItem {
   group: 'Workspace' | 'Project Intelligence' | 'Output'
 }
 
+function preserveBriefEdits(current: Brief | null, original: Brief | null, next: Brief | null): Brief | null {
+  if (!current || !original || !next) return next
+  const originalFields = new Map(original.sections.flatMap((section) => section.fields.map((field) => [field.id, field.value] as const)))
+  const currentFields = new Map(current.sections.flatMap((section) => section.fields.map((field) => [field.id, field] as const)))
+  return {
+    ...next,
+    title: current.title !== original.title ? current.title : next.title,
+    summary: current.summary !== original.summary ? current.summary : next.summary,
+    sections: next.sections.map((section) => ({
+      ...section,
+      fields: section.fields.map((field) => {
+        const edited = currentFields.get(field.id)
+        if (!edited || edited.value === originalFields.get(field.id)) return field
+        return { ...field, value: edited.value, status: 'Unclear', source_item_ids: [] }
+      }),
+    })),
+  }
+}
+
+function preserveQuestionEdits(
+  current: ClarificationQuestion[],
+  original: ClarificationQuestion[],
+  next: ClarificationQuestion[],
+): ClarificationQuestion[] {
+  const originalByKey = new Map(original.map((question) => [question.qkey ?? question.id, question]))
+  const editedByKey = new Map(
+    current
+      .filter((question) => {
+        const key = question.qkey ?? question.id
+        return originalByKey.has(key) && originalByKey.get(key)?.question !== question.question
+      })
+      .map((question) => [question.qkey ?? question.id, question.question]),
+  )
+  const nextByKey = new Set(next.map((question) => question.qkey ?? question.id))
+  const updated = next.map((question) => {
+    const key = question.qkey ?? question.id
+    const edited = editedByKey.get(key)
+    return edited ? { ...question, question: edited } : question
+  })
+  const custom = current.filter((question) => question.id.startsWith('custom-'))
+  return [...updated, ...custom.filter((question) => !nextByKey.has(question.qkey ?? question.id))]
+}
+
 function getReadiness(analysis: AnalyzeResponse) {
   const highQuestions = analysis.questions.filter((q) => q.priority_label === 'High').length
+  const industryBlockers = analysis.questions.filter(
+    (q) => q.qkey?.startsWith('industry:') && q.priority_label === 'High',
+  ).length
   const missingCount = analysis.items.filter((i) => i.status === 'Missing').length
   const contraCount = analysis.contradictions.length
 
@@ -211,7 +259,7 @@ function getReadiness(analysis: AnalyzeResponse) {
     return {
       label: 'Clarification required',
       tone: 'border-missing/30 bg-missing/8 text-missing',
-      detail: `${contraCount} contradiction(s) and ${highQuestions} high-priority question(s) should be resolved before estimating.`,
+      detail: `${contraCount} contradiction(s), ${highQuestions} high-priority question(s), including ${industryBlockers} industry-specific blocker(s), should be resolved before estimating.`,
     }
   }
   if (missingCount > 0 || analysis.needs_manual_review) {
@@ -236,6 +284,8 @@ export function WorkspaceShell() {
   const [tab, setTab] = useState<WorkflowTab>('overview')
   const [darkMode, setDarkMode] = useState(false)
   const [mode, setMode] = useState<AnalysisMode>('deterministic')
+  const [industryOverride, setIndustryOverride] = useState<IndustryId | 'auto'>('auto')
+  const [industryOptions, setIndustryOptions] = useState<Array<{ id: IndustryId; name: string }>>([])
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [sourceOpen, setSourceOpen] = useState(true)
@@ -251,6 +301,7 @@ export function WorkspaceShell() {
   const [projectMeta, setProjectMeta] = useState<ProjectMetadata | null>(null)
   const [analysis, setAnalysis] = useState<AnalyzeResponse | null>(null)
   const [originalBrief, setOriginalBrief] = useState<Brief | null>(null)
+  const [originalQuestions, setOriginalQuestions] = useState<ClarificationQuestion[]>([])
   const [deliverables, setDeliverables] = useState<DeliverableEntry[]>([])
   const [selectedQuestionIds, setSelectedQuestionIds] = useState<Record<string, boolean>>({})
   const [clarificationLog, setClarificationLog] = useState<ClarificationLogEntry[]>([])
@@ -260,6 +311,7 @@ export function WorkspaceShell() {
   const [loading, setLoading] = useState(true)
   const [analyzing, setAnalyzing] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [reanalysisError, setReanalysisError] = useState<string | null>(null)
 
   const [examples, setExamples] = useState<Array<{ label: string; text: string }>>([])
 
@@ -274,6 +326,8 @@ export function WorkspaceShell() {
       setProjectMeta(meta)
       setAnalysis(data)
       setOriginalBrief(data.brief ? JSON.parse(JSON.stringify(data.brief)) : null)
+      setOriginalQuestions(data.questions.map((question) => ({ ...question })))
+      setIndustryOverride(data.detection_method === 'manual' && data.primary_industry ? data.primary_industry : 'auto')
       setDraftText(data.original_text)
       const initialDeliverables: DeliverableEntry[] = data.deliverables_checklist.map((label) => ({
         label,
@@ -355,6 +409,7 @@ export function WorkspaceShell() {
   )
 
   useEffect(() => {
+    setIndustryOptions(getIndustryOptions())
     setExamples(getDeterministicExamples())
     setHistory(loadHistory())
     loadSample('deterministic')
@@ -384,10 +439,10 @@ export function WorkspaceShell() {
     try {
       let result: AnalyzeResponse
       if (mode === 'deterministic') {
-        result = analyzeDeterministic(trimmed)
+        result = analyzeDeterministic(trimmed, undefined, industryOverride === 'auto' ? undefined : industryOverride)
       } else {
         // Server pipeline: Gemini proposes, the Evidence Gate verifies (server/analysis.ts).
-        result = await analyzeSmart(trimmed)
+        result = await analyzeSmart(trimmed, industryOverride === 'auto' ? undefined : industryOverride)
       }
       if (projectName.trim() && result.brief) {
         result = { ...result, brief: { ...result.brief, title: projectName.trim() } }
@@ -403,6 +458,99 @@ export function WorkspaceShell() {
             ? err.message
             : 'Analysis failed. Please try again.'
       setError(msg)
+    } finally {
+      setAnalyzing(false)
+    }
+  }
+
+  const handleIndustryReanalysis = async (nextIndustry: IndustryId | 'auto') => {
+    if (!analysis || !window.confirm(
+      'Reanalysis will refresh generated findings. Edited brief fields, edited matching questions, custom questions, and matching checklist progress will be preserved where possible. Continue?',
+    )) return
+
+    setAnalyzing(true)
+    setReanalysisError(null)
+    try {
+      const currentMode = analysis.analysis_mode ?? 'deterministic'
+      const override = nextIndustry === 'auto' ? undefined : nextIndustry
+      const generated = currentMode === 'ai'
+        ? await analyzeSmart(analysis.original_text, override)
+        : analyzeDeterministic(analysis.original_text, undefined, override)
+      const generatedBrief = generated.brief ? JSON.parse(JSON.stringify(generated.brief)) as Brief : null
+      const generatedQuestions = generated.questions.map((question) => ({ ...question }))
+      const mergedQuestions = preserveQuestionEdits(analysis.questions, originalQuestions, generatedQuestions)
+      const result: AnalyzeResponse = {
+        ...generated,
+        brief: preserveBriefEdits(analysis.brief, originalBrief, generated.brief),
+        questions: mergedQuestions,
+      }
+      const existingDeliverables = new Map(deliverables.map((item) => [item.label, item]))
+      const confirmedLabels = new Set(result.deliverables_checklist)
+      const nextDeliverables: DeliverableEntry[] = [
+        ...result.deliverables_checklist.map((label) => ({
+          label,
+          checked: existingDeliverables.get(label)?.checked ?? false,
+          source: 'confirmed' as const,
+        })),
+        ...deliverables.filter((item) => item.source === 'custom' && !confirmedLabels.has(item.label)),
+      ]
+      const oldQuestions = new Map(
+        analysis.questions.map((question) => [question.qkey ?? question.id, question]),
+      )
+      const nextSelection: Record<string, boolean> = {}
+      mergedQuestions.forEach((question) => {
+        const old = oldQuestions.get(question.qkey ?? question.id)
+        nextSelection[question.id] = old ? selectedQuestionIds[old.id] !== false : true
+      })
+
+      const readiness = getReadiness(result)
+      const nextVersion = (projectMeta?.version ?? 0) + 1
+      const meta = deriveProjectMetadata(result, {
+        id: projectMeta?.id,
+        overrideName: projectMeta?.name,
+        overrideDescription: projectMeta?.description,
+        readinessLabel: readiness.label,
+        version: nextVersion,
+      })
+      if (projectMeta) meta.createdAt = projectMeta.createdAt
+
+      setAnalysis(result)
+      setOriginalBrief(generatedBrief)
+      setOriginalQuestions(generatedQuestions)
+      setIndustryOverride(result.detection_method === 'manual' && result.primary_industry ? result.primary_industry : 'auto')
+      setDeliverables(nextDeliverables)
+      setSelectedQuestionIds(nextSelection)
+      setProjectMeta(meta)
+      if (projectMeta?.id) {
+        updateProject(projectMeta.id, {
+          name: meta.name,
+          description: meta.description,
+          projectType: meta.projectType,
+          readinessLabel: meta.readinessLabel,
+          analysisVersion: nextVersion,
+          originalRequest: result.original_text,
+          analysisResult: result,
+          deliverables: nextDeliverables,
+        })
+        setProjects(listProjects(session.user.id, true))
+        recordActivity({
+          id: `act-${Date.now()}`,
+          projectId: projectMeta.id,
+          type: 'analysis',
+          title: 'Industry intelligence reanalysis',
+          description: `Reanalysed the request for ${industryOptions.find((option) => option.id === result.primary_industry)?.name ?? 'the selected industry'}.`,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          version: nextVersion,
+        })
+      }
+      setReanalysisError(null)
+    } catch (err) {
+      const message = err instanceof ApiError
+        ? err.detail
+        : err instanceof Error
+          ? err.message
+          : 'Industry reanalysis failed.'
+      setReanalysisError(message)
     } finally {
       setAnalyzing(false)
     }
@@ -808,6 +956,13 @@ export function WorkspaceShell() {
                       const p = projects.find((x) => x.id === id)
                       if (!p) return
                       setAnalysis(p.analysisResult)
+                      setOriginalBrief(p.analysisResult.brief ? JSON.parse(JSON.stringify(p.analysisResult.brief)) : null)
+                      setOriginalQuestions((p.analysisResult.questions ?? []).map((question) => ({ ...question })))
+                      setIndustryOverride(
+                        p.analysisResult.detection_method === 'manual' && p.analysisResult.primary_industry
+                          ? p.analysisResult.primary_industry
+                          : 'auto',
+                      )
                       setDeliverables(p.deliverables)
                       setClarificationLog(p.clarificationLog)
                       setProjectMeta({
@@ -827,7 +982,9 @@ export function WorkspaceShell() {
                     onNewAnalysis={() => {
                       setProjectName('')
                       setDraftText('')
+                      setIndustryOverride('auto')
                       setError(null)
+                      setReanalysisError(null)
                       selectTab('new-analysis')
                     }}
                     onRenameProject={(id, name) => {
@@ -895,6 +1052,9 @@ export function WorkspaceShell() {
                     onDraftTextChange={setDraftText}
                     mode={mode}
                     onModeChange={setMode}
+                    industryOverride={industryOverride}
+                    onIndustryOverrideChange={setIndustryOverride}
+                    industryOptions={industryOptions}
                     examples={examples}
                     analyzing={analyzing}
                     error={error}
@@ -910,6 +1070,10 @@ export function WorkspaceShell() {
                   <Overview
                     analysis={analysis}
                     projectMeta={projectMeta}
+                    industryOptions={industryOptions}
+                    reanalyzing={analyzing}
+                    reanalysisError={reanalysisError}
+                    onReanalyzeIndustry={handleIndustryReanalysis}
                     onUpdateMeta={(name, description) => {
                       setProjectMeta((prev) => (prev ? { ...prev, name, description } : prev))
                       setAnalysis((prev) =>

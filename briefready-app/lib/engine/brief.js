@@ -29,7 +29,7 @@
     return vals.join('; ');
   }
 
-  function build(original, items, questions, counts) {
+  function build(original, items, questions, counts, industry) {
     const confirmed = items.filter((i) => i.status === 'Confirmed');
     const sections = LAYOUT.map(([heading, fields], sIdx) => ({
       id: 'sec-' + (sIdx + 1),
@@ -46,6 +46,26 @@
         };
       })
     }));
+    const domainFields = BR.industry ? BR.industry.briefFields(industry, items) : [];
+    if (domainFields.length) {
+      const domains = [industry.primary_industry].concat(industry.secondary_industries || [])
+        .map((id) => BR.industry.labelFor(id));
+      sections.push({
+        id: 'sec-industry',
+        heading: domains.join(' + ') + ' details',
+        fields: domainFields.map((field) => {
+          const cs = confirmed.filter((item) => item.field === field.engine_field);
+          const value = U.uniq(cs.map((item) => item.value).filter(Boolean)).join('; ');
+          return {
+            id: field.id,
+            label: field.label,
+            value: value || TBC,
+            status: value ? 'Confirmed' : 'Missing',
+            source_item_ids: cs.map((item) => item.id),
+          };
+        }),
+      });
+    }
     const other = confirmed.filter((i) => i.field === 'resp_other');
     if (other.length) {
       sections[2].fields.push({ id: 'resp_other', label: 'Other responsibilities', value: U.uniq(other.map((c) => c.value)).join('; '), status: 'Confirmed', source_item_ids: other.map((c) => c.id) });

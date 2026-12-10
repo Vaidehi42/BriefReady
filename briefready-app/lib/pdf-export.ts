@@ -96,6 +96,10 @@ export function generateProjectPdf(params: {
   if (options.includeOverview && analysis.brief) {
     addHeading('1. Project Overview')
     addParagraph(projectMeta.description)
+    addParagraph(
+      `Industry: ${analysis.primary_industry_name || 'General project'}${analysis.secondary_industry_names?.length ? ` · Also relevant: ${analysis.secondary_industry_names.join(', ')}` : ''}`,
+      [71, 85, 105],
+    )
     if (analysis.brief.summary) addParagraph(analysis.brief.summary, [71, 85, 105])
   }
 
@@ -115,6 +119,10 @@ export function generateProjectPdf(params: {
     const coverage = confirmed.length > 0 ? `${Math.round(analysis.evidence_coverage_pct)}%` : 'N/A'
 
     addHeading('Evidence Verification Summary')
+    addParagraph(
+      `Primary industry: ${analysis.primary_industry_name || 'General project'}${analysis.secondary_industry_names?.length ? ` | Secondary domains: ${analysis.secondary_industry_names.join(', ')}` : ''}`,
+      [71, 85, 105],
+    )
     addParagraph(`Method: ${projectMeta.method === 'ai' ? 'AI-assisted (Gemini)' : 'Deterministic (In-browser)'} | Evidence coverage: ${coverage}`)
 
     if (confirmed.length > 0) {

@@ -1,15 +1,17 @@
 import { NextResponse } from 'next/server'
 import { runAnalysis, type AnalysisModeRequest } from '@/server/analysis'
+import { getEngine } from '@/server/engine'
 import { GeminiError } from '@/server/gemini'
+import type { IndustryId } from '@/lib/api'
 
 // POST /api/analyze
-// Request:  { text: string, mode?: "ai" | "deterministic" }   (default "ai")
+// Request:  { text: string, mode?: "ai" | "deterministic", industry_override?: IndustryId } (default mode "ai")
 // Response: AnalyzeResponse (see lib/api.ts), already verified by the Evidence Gate.
 
 const MAX_INPUT_CHARS = 4000
 
 export async function POST(request: Request) {
-  let body: { text?: unknown; mode?: unknown }
+  let body: { text?: unknown; mode?: unknown; industry_override?: unknown }
   try {
     body = await request.json()
   } catch {
@@ -26,8 +28,17 @@ export async function POST(request: Request) {
     )
   }
 
+  let industryOverride: IndustryId | undefined
+  if (body.industry_override !== undefined && body.industry_override !== null) {
+    const engine = getEngine()
+    if (typeof body.industry_override !== 'string' || !engine.industry.isIndustryId(body.industry_override)) {
+      return NextResponse.json({ detail: 'The selected industry is not supported.' }, { status: 400 })
+    }
+    industryOverride = body.industry_override
+  }
+
   try {
-    return NextResponse.json(await runAnalysis(text, mode))
+    return NextResponse.json(await runAnalysis(text, mode, industryOverride))
   } catch (err) {
     if (err instanceof GeminiError && err.status === 503) {
       return NextResponse.json(

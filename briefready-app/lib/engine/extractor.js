@@ -18,6 +18,7 @@
       sents: U.sentences(text),
       claims: new U.Claims(),
       cands: [],
+      industry: BR.industry ? BR.industry.detect(text, opts.industryOverride) : null,
       today: D.todayInt(opts.today),
       todayStr: opts.today || '',
       type: null,
@@ -73,6 +74,7 @@
     responsibilities(ctx);
     audienceGoalSuccess(ctx);
     constraintsAndExtras(ctx);
+    if (BR.industry) BR.industry.extract(ctx);
   }
 
   function deliverables(ctx) {
@@ -415,14 +417,20 @@
   }
 
   function missing(ctx) {
+    if (BR.industry) BR.industry.missing(ctx);
     const t = ctx.type;
     const web = t === 'web', app = t === 'app', brand = t === 'brand';
+    const industrySpecific = ctx.industry && ctx.industry.primary_industry !== 'general';
+    const genericUnknown = !t && !industrySpecific;
     const has = (key) => ctx.hasKey(key);
-    const addM = (key, text, reason, category, extra) => ctx.add(Object.assign({ key, field: null, status: 'Missing', category, text, reason, start: null, end: null }, extra || {}));
+    const addM = (key, text, reason, category, extra) => {
+      if ((ctx.industryHandledKeys && ctx.industryHandledKeys.has(key)) || ctx.hasKey(key)) return;
+      ctx.add(Object.assign({ key, field: null, status: 'Missing', category, text, reason, start: null, end: null }, extra || {}));
+    };
     const addS = (key, text, reason, category) => ctx.add({ key, field: null, status: 'Suggested', category, text, reason, start: null, end: null });
 
     if (!has('deliverable')) addM('deliverable', 'Deliverable: what should be built or produced?', 'No website, app, design or other end product is named.', 'Deliverable');
-    if ((web || app || !t) && !ctx.cands.some((c) => c.key.indexOf('feature:') === 0)) {
+    if ((web || app || genericUnknown) && !ctx.cands.some((c) => c.key.indexOf('feature:') === 0)) {
       addM('features', 'Features: no functions are stated', 'The request names no features such as forms, payments, login or search.', 'Feature');
     }
     if (web) {

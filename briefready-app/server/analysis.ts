@@ -13,20 +13,25 @@
 //
 // AI proposes. Verification checks. Humans decide.
 
-import type { AnalyzeResponse } from '@/lib/api'
+import type { AnalyzeResponse, IndustryId } from '@/lib/api'
 import { getEngine } from './engine'
 import { extractCandidates } from './extraction'
 import { geminiModel } from './gemini'
 
 export type AnalysisModeRequest = 'ai' | 'deterministic'
 
-export async function runAnalysis(text: string, mode: AnalysisModeRequest): Promise<AnalyzeResponse> {
+export async function runAnalysis(
+  text: string,
+  mode: AnalysisModeRequest,
+  industryOverride?: IndustryId,
+): Promise<AnalyzeResponse> {
   const engine = getEngine()
   if (mode === 'deterministic') {
-    return { ...engine.pipeline.analyze(text), analysis_mode: 'deterministic' }
+    return { ...engine.pipeline.analyze(text, { industryOverride }), analysis_mode: 'deterministic' }
   }
-  const candidates = await extractCandidates(text)
-  const result = engine.pipeline.analyzeWithCandidates(text, candidates)
+  const industryContext = engine.industry.promptContext(text, industryOverride)
+  const candidates = await extractCandidates(text, industryContext)
+  const result = engine.pipeline.analyzeWithCandidates(text, candidates, { industryOverride })
   return {
     ...result,
     analysis_mode: 'ai',

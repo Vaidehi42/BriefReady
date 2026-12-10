@@ -48,7 +48,7 @@
     C.choices(ctx);
     const contradictions = C.conflicts(ctx) && ctx.contras;
     X.missing(ctx);
-    return finish(text, ctx.cands, contradictions, opts);
+    return finish(text, ctx.cands, contradictions, opts, ctx.industry);
   }
 
   // ---------------------------------------------------------------------------
@@ -141,15 +141,16 @@
         reason: 'The request does not settle this decision (identified by AI-assisted analysis).', start: null, end: null, origin: 'ai' });
     });
 
-    const result = finish(text, ctx.cands, ctx.contras, opts);
+    const result = finish(text, ctx.cands, ctx.contras, opts, ctx.industry);
     result.engine = 'Gemini candidate extraction + BriefReady Evidence Gate (same verifier as offline mode)';
     return result;
   }
 
-  function finish(text, rawCands, rawContras, opts) {
+  function finish(text, rawCands, rawContras, opts, industry) {
     const cands = G.sanitise(rawCands);
     const gateStats = G.verify(text, cands);
     const contradictions = G.verifyContradictions(text, rawContras).map((c, i) => Object.assign({ id: 'c' + (i + 1) }, c));
+    industry = industry || (BR.industry && BR.industry.detect(text, opts && opts.industryOverride));
 
     cands.sort((a, b) => ORDER[a.status] - ORDER[b.status] || (a.char_start == null ? 1e9 : a.char_start) - (b.char_start == null ? 1e9 : b.char_start));
     const dup = new Set();
@@ -168,15 +169,24 @@
 
     const publicItems = items.map((i) => ({
       id: i.id, text: i.text, status: i.status, source_quote: i.source_quote, category: i.category, reason: i.reason || null,
+      industry_id: i.industry_id || undefined,
       char_start: i.char_start, char_end: i.char_end,
       field: i.field || null, value: i.value != null ? i.value : null, owner: i.owner || null, noun: i.noun || null, namedPage: !!i.namedPage
     }));
-    const brief = BR.brief.build(text, items.map((i) => Object.assign({}, i)), questions, counts);
+    const brief = BR.brief.build(text, items.map((i) => Object.assign({}, i)), questions, counts, industry);
     const checklist = BR.brief.checklist(items.filter((i) => i.status === 'Confirmed'));
     brief.markdown = BR.brief.toMarkdown({ original: text, brief, checklist, items: publicItems, questions });
 
     return {
       original_text: text,
+      primary_industry: industry ? industry.primary_industry : 'general',
+      primary_industry_name: BR.industry ? BR.industry.labelFor(industry && industry.primary_industry) : 'General project',
+      secondary_industries: industry ? industry.secondary_industries : [],
+      secondary_industry_names: BR.industry && industry
+        ? industry.secondary_industries.map((id) => BR.industry.labelFor(id))
+        : [],
+      detection_method: industry ? industry.detection_method : 'automatic',
+      knowledge_pack_version: industry ? industry.knowledge_pack_version : '1.0.0',
       generated_at: new Date().toISOString(),
       items: publicItems,
       contradictions,
@@ -228,7 +238,7 @@
           : first.source_quote ? 'Please clarify ' + q(first.source_quote) + ': ' + (first.reason || 'the request is not specific enough.') : 'Please clarify: ' + first.text + '.';
       }
       const link = list.find((i) => i.status !== 'Suggested') || list[0];
-      const sc = S.score(qkey, status);
+      const sc = S.score(qkey, status, specific && specific.priority);
       out.push(Object.assign({ question: text, linked_item_id: link.id, qkey }, sc));
     });
     contradictions.forEach((c) => {

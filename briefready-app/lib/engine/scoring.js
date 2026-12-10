@@ -47,8 +47,9 @@
     return TABLE[prefix] || DEFAULT;
   }
 
-  function score(qkey, status) {
-    const t = lookup(qkey);
+  function score(qkey, status, priority) {
+    const validPriority = Array.isArray(priority) && priority.length === 3 && priority.every((n) => Number.isInteger(n) && n >= 1 && n <= 3);
+    const t = validPriority ? priority : lookup(qkey);
     let [s, d, r] = t;
     if (status === 'Suggested') { s = Math.min(s, 1); d = Math.min(d, 1); r = Math.min(r, 2); }
     const p = s + d + r;

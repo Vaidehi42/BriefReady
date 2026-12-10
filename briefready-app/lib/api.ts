@@ -12,6 +12,7 @@ export type BackendCategory =
 
 export interface RequirementItem {
   id: string
+  industry_id?: IndustryId
   text: string
   status: BackendStatus
   source_quote: string | null
@@ -35,6 +36,7 @@ export interface Contradiction {
 
 export interface ClarificationQuestion {
   id: string
+  qkey?: string
   question: string
   scope_impact: number
   dependency_impact: number
@@ -68,12 +70,30 @@ export interface Brief {
 
 export interface AnalyzeRequest {
   text: string
+  industry_override?: IndustryId
 }
 
 export type AnalysisMode = 'deterministic' | 'ai'
+export type IndustryId =
+  | 'website-development'
+  | 'ecommerce'
+  | 'mobile-app-development'
+  | 'digital-marketing'
+  | 'graphic-design-branding'
+  | 'content-writing-editing'
+  | 'data-analytics-bi'
+  | 'booking-appointment-systems'
+  | 'general'
+export type IndustryDetectionMethod = 'automatic' | 'manual'
 
 export interface AnalyzeResponse {
   original_text: string
+  primary_industry?: IndustryId
+  primary_industry_name?: string
+  secondary_industries?: IndustryId[]
+  secondary_industry_names?: string[]
+  detection_method?: IndustryDetectionMethod
+  knowledge_pack_version?: string
   generated_at?: string
   analysis_mode?: AnalysisMode
   items: RequirementItem[]
@@ -166,10 +186,10 @@ export interface AiCandidates {
 
 /** Smart Analysis runs entirely on the server: Gemini extraction, then the
  *  Evidence Gate, scoring and brief building (see server/analysis.ts). */
-export function analyzeSmart(text: string): Promise<AnalyzeResponse> {
+export function analyzeSmart(text: string, industryOverride?: IndustryId): Promise<AnalyzeResponse> {
   return requestJson<AnalyzeResponse>('/api/analyze', {
     method: 'POST',
-    body: JSON.stringify({ text, mode: 'ai' }),
+    body: JSON.stringify({ text, mode: 'ai', ...(industryOverride ? { industry_override: industryOverride } : {}) }),
   })
 }
 

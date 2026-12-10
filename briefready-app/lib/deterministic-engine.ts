@@ -1,10 +1,13 @@
 'use client'
 
-import type { AnalyzeResponse } from './api'
+import type { AnalyzeResponse, IndustryId } from './api'
 
 interface ReferenceEngine {
+  industry: {
+    catalog: () => Array<{ id: IndustryId; name: string }>
+  }
   pipeline: {
-    analyze: (text: string, opts?: { today?: string }) => AnalyzeResponse
+    analyze: (text: string, opts?: { today?: string; industryOverride?: IndustryId }) => AnalyzeResponse
     MAX_INPUT_CHARS: number
   }
   sample: {
@@ -25,6 +28,7 @@ function getBR(): ReferenceEngine {
     require('./engine/util.js')
     require('./engine/dates.js')
     require('./engine/vocab.js')
+    require('./engine/industry.js')
     require('./engine/extractor.js')
     require('./engine/checks.js')
     require('./engine/gate.js')
@@ -41,9 +45,9 @@ function getBR(): ReferenceEngine {
   return br
 }
 
-export function analyzeDeterministic(text: string, today?: string): AnalyzeResponse {
+export function analyzeDeterministic(text: string, today?: string, industryOverride?: IndustryId): AnalyzeResponse {
   const br = getBR()
-  const result = br.pipeline.analyze(text, today ? { today } : undefined)
+  const result = br.pipeline.analyze(text, { ...(today ? { today } : {}), ...(industryOverride ? { industryOverride } : {}) })
   return {
     ...result,
     analysis_mode: 'deterministic',
@@ -63,5 +67,9 @@ export function getDeterministicExamples(): Array<{ label: string; text: string 
   if (typeof window === 'undefined') return []
   const br = getBR()
   return br.sample?.EXAMPLES ?? []
+}
+
+export function getIndustryOptions(): Array<{ id: IndustryId; name: string }> {
+  return getBR().industry.catalog()
 }
 

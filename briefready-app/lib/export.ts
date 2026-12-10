@@ -26,6 +26,7 @@ export function buildClientBriefMarkdown(params: {
   const lines: string[] = [
     `# ${brief?.title || 'Project Brief'}`,
     '',
+    `- **Industry:** ${analysis.primary_industry_name || 'General project'}${analysis.secondary_industry_names?.length ? ` · Also relevant: ${analysis.secondary_industry_names.join(', ')}` : ''}`,
     brief?.summary ? `${brief.summary}\n` : '',
   ]
 
@@ -88,6 +89,11 @@ export function buildInternalReportMarkdown(params: {
   const lines: string[] = [
     `# Internal Evidence Verification Report — ${analysis.brief?.title || 'Client Request'}`,
     '',
+    `- **Primary industry:** ${analysis.primary_industry_name || 'General project'}`,
+    ...(analysis.secondary_industry_names?.length ? [`- **Secondary domains:** ${analysis.secondary_industry_names.join(', ')}`] : []),
+    ...(analysis.knowledge_pack_version
+      ? [`- **Industry detection:** ${analysis.detection_method || 'automatic'} · Knowledge pack ${analysis.knowledge_pack_version}`]
+      : []),
     `- **Analysis method:** ${modeLabel}`,
     `- **Evidence coverage:** ${confirmed.length > 0 ? `${Math.round(analysis.evidence_coverage_pct)}%` : 'N/A (no confirmed items)'}`,
     `  - _Note: Evidence coverage measures the percentage of Confirmed items backed by an exact quote from the original request. It does not measure AI accuracy or project completion._`,
