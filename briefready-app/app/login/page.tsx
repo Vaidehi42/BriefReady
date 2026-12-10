@@ -1,14 +1,21 @@
 'use client'
 
+import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { ArrowRight, Eye, EyeOff, ShieldCheck } from 'lucide-react'
+import { useReducedMotion } from 'framer-motion'
+import { ArrowRight, Eye, EyeOff } from 'lucide-react'
 import { Logo } from '@/components/brand/logo'
+import { HeroFallback } from '@/components/landing/hero-fallback'
+import { SceneBoundary } from '@/components/landing/scene-boundary'
 import { signInDemo } from '@/lib/auth-service'
+
+const HeroScene = dynamic(() => import('@/components/landing/hero-scene'), { ssr: false })
 
 export default function LoginPage() {
   const router = useRouter()
+  const reducedMotion = useReducedMotion() ?? false
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -26,28 +33,53 @@ export default function LoginPage() {
 
   return (
     <div className="grid min-h-svh lg:grid-cols-2">
-      {/* Left Navy Panel */}
-      <div className="hidden flex-col justify-between bg-[#0B1F3A] p-10 text-white lg:flex">
-        <Logo href="/" />
-        <div className="max-w-md space-y-4">
-          <h1 className="text-3xl font-semibold tracking-tight">
-            Clear requirements. Better projects.
-          </h1>
-          <p className="text-sm leading-relaxed text-white/75">
-            Turn informal client requests into evidence-backed project briefs, contradiction checks, and prioritised clarification questions before development begins.
-          </p>
-          <div className="rounded-lg border border-white/15 bg-white/[0.06] p-4 text-xs leading-relaxed text-white/85">
-            <p className="mb-2 flex items-center gap-1.5 font-semibold text-white">
-              <ShieldCheck className="size-4 text-[#A3F75B]" aria-hidden="true" />
-              Evidence Verification Gate
-            </p>
-            <p>
-              &ldquo;We need a <span className="rounded bg-[#A3F75B]/85 px-1 text-[#0F172A]">5-page WordPress website</span> with a{' '}
-              <span className="rounded bg-[#FFEB3B]/90 px-1 text-[#0F172A]">modern</span> design.&rdquo;
+      <div className="hidden min-h-svh flex-col bg-[#0B1F3A] p-8 text-white lg:flex xl:p-10">
+        <header className="shrink-0">
+          <Logo href="/" />
+        </header>
+
+        <main className="flex min-h-0 flex-1 flex-col items-center">
+          <div className="relative min-h-0 w-full flex-[0_0_72%]">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background:
+                  'radial-gradient(ellipse at 50% 48%, rgba(29, 78, 216, 0.14) 0%, rgba(29, 78, 216, 0.05) 40%, transparent 72%)',
+              }}
+            />
+            {reducedMotion ? (
+              <div className="absolute inset-0 flex items-center justify-center overflow-hidden">
+                <div className="w-full max-w-[460px]">
+                  <HeroFallback />
+                </div>
+              </div>
+            ) : (
+              <div className="absolute inset-0">
+                <SceneBoundary
+                  fallback={
+                    <div className="flex h-full items-center justify-center overflow-hidden">
+                      <div className="w-full max-w-[460px]">
+                        <HeroFallback />
+                      </div>
+                    </div>
+                  }
+                >
+                  <HeroScene variant="login" />
+                </SceneBoundary>
+              </div>
+            )}
+          </div>
+
+          <div className="flex min-h-0 w-full flex-[0_0_23%] flex-col items-center justify-center px-1 text-center xl:-translate-y-1 2xl:-translate-y-2">
+            <h1 className="max-w-[30rem] text-balance text-2xl font-semibold leading-tight tracking-tight xl:text-3xl">
+              From scattered requests to structured clarity.
+            </h1>
+            <p className="mt-4 max-w-[28rem] text-sm leading-relaxed text-white/75 xl:text-base">
+              Transform unclear client requirements into verified, actionable project briefs.
             </p>
           </div>
-        </div>
-        <p className="text-xs text-white/50">BriefReady V1 · Freelancer Requirement Intelligence</p>
+        </main>
       </div>
 
       {/* Right White Form */}
