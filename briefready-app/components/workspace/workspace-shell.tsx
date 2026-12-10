@@ -277,7 +277,7 @@ function getReadiness(
 export function WorkspaceShell() {
   const router = useRouter()
   const [session, setSession] = useState<DemoSession>(() => getDemoSession())
-  const [projects, setProjects] = useState<Project[]>([])
+  const [projects, setProjects] = useState<Project[]>(() => listProjects(getDemoSession().user.id, true))
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
   const [tab, setTab] = useState<WorkflowTab>('projects')
   const [darkMode, setDarkMode] = useState(false)
@@ -308,7 +308,7 @@ export function WorkspaceShell() {
   const [history, setHistory] = useState<SavedReview[]>([])
   const [reviewId, setReviewId] = useState<string>(() => `rev-${Date.now()}`)
 
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(false)
   const [analyzing, setAnalyzing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [reanalysisError, setReanalysisError] = useState<string | null>(null)
@@ -411,10 +411,19 @@ export function WorkspaceShell() {
   )
 
   useEffect(() => {
-    setIndustryOptions(getIndustryOptions())
-    setExamples(getDeterministicExamples())
+    try {
+      setIndustryOptions(getIndustryOptions())
+    } catch {
+      // Industry intelligence is optional; it must not block the base workspace.
+      setIndustryOptions([])
+    }
+    try {
+      setExamples(getDeterministicExamples())
+    } catch {
+      setExamples([])
+    }
     setHistory(loadHistory())
-    loadSample('deterministic')
+    void loadSample('deterministic')
   }, [loadSample])
 
   useEffect(() => {
@@ -687,7 +696,7 @@ export function WorkspaceShell() {
                 .filter((item) => item.group === group)
                 .map((item) => {
                   const active = tab === item.id
-                  return (
+  return (
                     <li key={item.id}>
                       <button
                         type="button"
@@ -823,6 +832,67 @@ export function WorkspaceShell() {
     </div>
   )
 
+                  const renderProjectLibrary = () => (
+                  <MyProjects
+                    projects={projects}
+                    activeProjectId={projectMeta?.id ?? null}
+                    onOpenProject={(id) => {
+                      const p = projects.find((x) => x.id === id)
+                      if (!p) return
+                      setAnalysis(p.analysisResult)
+                      setOriginalBrief(p.analysisResult.brief ? JSON.parse(JSON.stringify(p.analysisResult.brief)) : null)
+                      setOriginalQuestions((p.analysisResult.questions ?? []).map((question) => ({ ...question })))
+                      setIndustryOverride(
+                        p.analysisResult.detection_method === 'manual' && p.analysisResult.primary_industry
+                          ? p.analysisResult.primary_industry
+                          : 'auto',
+                      )
+                      setDeliverables(p.deliverables)
+                      setClarificationLog(p.clarificationLog)
+                      setResolvedContradictions({})
+                      setAnsweredQuestionIds({})
+                      setProjectMeta({
+                        id: p.id,
+                        name: p.name,
+                        description: p.description,
+                        summary: p.analysisResult.brief?.summary || '',
+                        projectType: p.projectType,
+                        createdAt: p.createdAt,
+                        updatedAt: p.updatedAt,
+                        version: p.analysisVersion,
+                        method: p.analysisResult.analysis_mode ?? 'deterministic',
+                        readinessLabel: p.readinessLabel,
+                      })
+                      selectTab('overview')
+                    }}
+                    onNewAnalysis={() => {
+                      setProjectName('')
+                      setDraftText('')
+                      setIndustryOverride('auto')
+                      setError(null)
+                      setReanalysisError(null)
+                      selectTab('new-analysis')
+                    }}
+                    onRenameProject={(id, name) => {
+                      updateProject(id, { name })
+                      setProjects(listProjects(session.user.id, true))
+                      if (projectMeta?.id === id) setProjectMeta((prev) => (prev ? { ...prev, name } : prev))
+                    }}
+                    onArchiveProject={(id) => {
+                      archiveProject(id)
+                      setProjects(listProjects(session.user.id, true))
+                    }}
+                    onRestoreProject={(id) => {
+                      restoreProject(id)
+                      setProjects(listProjects(session.user.id, true))
+                    }}
+                    onDeleteProject={(id) => {
+                      deleteProject(id)
+                      setProjects(listProjects(session.user.id, true))
+                    }}
+                  />
+                )
+
   return (
     <div className={cn('flex min-h-svh bg-background text-foreground', darkMode ? 'dark' : 'light')}>
       {/* Persistent Left Sidebar (Desktop) */}
@@ -949,6 +1019,8 @@ export function WorkspaceShell() {
                 <Loader2 className="size-6 animate-spin text-[#3B5BDB]" aria-hidden="true" />
                 <p className="text-sm font-medium text-foreground">Loading requirement review...</p>
               </div>
+            ) : tab === 'projects' ? (
+              renderProjectLibrary()
             ) : !analysis ? (
               <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-border bg-card px-6 py-16 text-center">
                 <p className="text-sm font-medium text-foreground">No analysis loaded</p>
@@ -956,72 +1028,11 @@ export function WorkspaceShell() {
               </div>
             ) : (
               <>
-                {tab !== 'overview' && tab !== 'new-analysis' && tab !== 'projects' && (
+                {tab !== 'overview' && tab !== 'new-analysis' && (
                   <div className="border-b border-border pb-3">
                     <h2 className="text-[22px] font-semibold tracking-tight text-foreground">{TAB_META[tab].title}</h2>
                     <p className="mt-0.5 text-sm text-muted-foreground">{TAB_META[tab].subtitle}</p>
                   </div>
-                )}
-
-                {tab === 'projects' && (
-                  <MyProjects
-                    projects={projects}
-                    activeProjectId={projectMeta?.id ?? null}
-                    onOpenProject={(id) => {
-                      const p = projects.find((x) => x.id === id)
-                      if (!p) return
-                      setAnalysis(p.analysisResult)
-                      setOriginalBrief(p.analysisResult.brief ? JSON.parse(JSON.stringify(p.analysisResult.brief)) : null)
-                      setOriginalQuestions((p.analysisResult.questions ?? []).map((question) => ({ ...question })))
-                      setIndustryOverride(
-                        p.analysisResult.detection_method === 'manual' && p.analysisResult.primary_industry
-                          ? p.analysisResult.primary_industry
-                          : 'auto',
-                      )
-                      setDeliverables(p.deliverables)
-                      setClarificationLog(p.clarificationLog)
-                      setResolvedContradictions({})
-                      setAnsweredQuestionIds({})
-                      setProjectMeta({
-                        id: p.id,
-                        name: p.name,
-                        description: p.description,
-                        summary: p.analysisResult.brief?.summary || '',
-                        projectType: p.projectType,
-                        createdAt: p.createdAt,
-                        updatedAt: p.updatedAt,
-                        version: p.analysisVersion,
-                        method: p.analysisResult.analysis_mode ?? 'deterministic',
-                        readinessLabel: p.readinessLabel,
-                      })
-                      selectTab('overview')
-                    }}
-                    onNewAnalysis={() => {
-                      setProjectName('')
-                      setDraftText('')
-                      setIndustryOverride('auto')
-                      setError(null)
-                      setReanalysisError(null)
-                      selectTab('new-analysis')
-                    }}
-                    onRenameProject={(id, name) => {
-                      updateProject(id, { name })
-                      setProjects(listProjects(session.user.id, true))
-                      if (projectMeta?.id === id) setProjectMeta((prev) => (prev ? { ...prev, name } : prev))
-                    }}
-                    onArchiveProject={(id) => {
-                      archiveProject(id)
-                      setProjects(listProjects(session.user.id, true))
-                    }}
-                    onRestoreProject={(id) => {
-                      restoreProject(id)
-                      setProjects(listProjects(session.user.id, true))
-                    }}
-                    onDeleteProject={(id) => {
-                      deleteProject(id)
-                      setProjects(listProjects(session.user.id, true))
-                    }}
-                  />
                 )}
 
                 {tab === 'profile' && (
