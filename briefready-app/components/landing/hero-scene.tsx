@@ -130,21 +130,27 @@ function Gate() {
   )
 }
 
-function Rig() {
+function Rig({ loginComposition }: { loginComposition: boolean }) {
   useFrame(({ camera, pointer }) => {
-    camera.position.x += (pointer.x * 0.9 - camera.position.x) * 0.035
-    camera.position.y += (pointer.y * 0.5 - camera.position.y) * 0.035
+    const parallax = loginComposition ? 0.14 : 1
+    camera.position.x += (pointer.x * 0.9 * parallax - camera.position.x) * 0.035
+    camera.position.y += (pointer.y * 0.5 * parallax - camera.position.y) * 0.035
     camera.lookAt(0, 0, 0)
   })
   return null
 }
 
-function Stage({ speed }: { speed: number }) {
-  const width = useThree((s) => s.viewport.width)
-  const offsetX = width * 0.24
+function Stage({ speed, loginComposition }: { speed: number; loginComposition: boolean }) {
+  const { width, height } = useThree((s) => s.viewport)
+  const offsetX = loginComposition ? 0 : width * 0.24
   const span = Math.min(8, width * 0.34)
+  const maxExtentX = Math.max(span * 0.64 + 0.9, 2.4)
+  const stageScale = loginComposition
+    ? Math.max(0.3, Math.min(1.3, (width - 0.8) / (maxExtentX * 2), (height - 0.8) / 5))
+    : 1
+
   return (
-    <group position={[offsetX, -0.2, 0]} rotation={[0, -0.38, 0]}>
+    <group position={[offsetX, loginComposition ? 0 : -0.2, 0]} rotation={[0, -0.38, 0]} scale={stageScale}>
       <Gate />
       {Array.from({ length: DOC_COUNT }, (_, i) => (
         <Doc key={i} index={i} speed={speed} span={span} />
@@ -153,23 +159,31 @@ function Stage({ speed }: { speed: number }) {
   )
 }
 
-export default function HeroScene({ active = true }: { active?: boolean }) {
+export default function HeroScene({ active = true, variant = 'landing' }: { active?: boolean; variant?: 'landing' | 'login' }) {
+  const loginComposition = variant === 'login'
   const speed = 0.04
   return (
     <Canvas
       frameloop={active ? 'always' : 'never'}
-      camera={{ position: [0, 0, 10], fov: 38 }}
+      camera={{ position: loginComposition ? [0, 0, 10.5] : [0, 0, 10], fov: 38 }}
       dpr={[1, 1.75]}
       gl={{ antialias: true, alpha: true }}
       eventSource={typeof document !== 'undefined' ? document.body : undefined}
       eventPrefix="client"
       aria-hidden="true"
     >
-      <ambientLight intensity={0.55} />
-      <directionalLight position={[4, 6, 6]} intensity={1.4} />
-      <pointLight position={[0, 0, 1.5]} intensity={6} distance={6} color="#8b5cf6" />
-      <Stage speed={speed} />
-      <Rig />
+      <ambientLight intensity={loginComposition ? 1.25 : 0.55} />
+      <directionalLight position={[4, 6, 6]} intensity={loginComposition ? 1.9 : 1.4} />
+      {loginComposition && <directionalLight position={[-4, 2, 4]} intensity={1.4} color="#dbeafe" />}
+      {loginComposition && <pointLight position={[-3, 1, 2]} intensity={0.9} distance={7} color="#cbd5e1" />}
+      <pointLight
+        position={[0, 0, 1.5]}
+        intensity={loginComposition ? 3.8 : 6}
+        distance={loginComposition ? 8 : 6}
+        color={loginComposition ? '#93c5fd' : '#8b5cf6'}
+      />
+      <Stage speed={speed} loginComposition={loginComposition} />
+      <Rig loginComposition={loginComposition} />
     </Canvas>
   )
 }
