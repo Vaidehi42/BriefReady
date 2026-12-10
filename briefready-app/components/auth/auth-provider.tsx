@@ -112,12 +112,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       session,
-      loading: authLoading || profileLoading,
+      loading: authLoading || profileLoading || Boolean(authUser && !session),
       configured,
       error,
       refreshSession,
     }),
-    [session, authLoading, profileLoading, configured, error, refreshSession],
+    [session, authLoading, profileLoading, authUser, configured, error, refreshSession],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

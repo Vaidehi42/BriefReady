@@ -600,6 +600,55 @@ export function WorkspaceShell() {
             setLegacyReviews([])
             setMigrationNotice(localReadError instanceof Error ? localReadError.message : 'Local review history could not be read.')
           }
+
+          const params = new URLSearchParams(window.location.search)
+          const requestedProjectId = params.get('project')
+          const requestedTab = params.get('tab')
+          const requestedProject = requestedProjectId
+            ? remoteProjects.find((p) => p.id === requestedProjectId)
+            : null
+
+          if (requestedProject) {
+            setPrivateSession(false)
+            setAnalysis(requestedProject.analysisResult)
+            setOriginalBrief(
+              requestedProject.originalBrief ??
+              (requestedProject.analysisResult.brief
+                ? JSON.parse(JSON.stringify(requestedProject.analysisResult.brief))
+                : null)
+            )
+            setOriginalQuestions(
+              (requestedProject.analysisResult.questions ?? []).map((question) => ({
+                ...question,
+              }))
+            )
+            setDeliverables(requestedProject.deliverables)
+            setProjectMeta({
+              id: requestedProject.id,
+              name: requestedProject.name,
+              description: requestedProject.description,
+              summary: requestedProject.description,
+              projectType: requestedProject.projectType,
+              createdAt: requestedProject.createdAt,
+              updatedAt: requestedProject.updatedAt,
+              version: 1,
+              method: activeSession.preferences.defaultAnalysisEngine,
+              readinessLabel: requestedProject.readinessLabel,
+            })
+            setTab(
+              requestedTab === 'new-analysis' || requestedTab === 'projects' || requestedTab === 'profile'
+                ? requestedTab
+                : 'overview'
+            )
+            setLoading(false)
+            return
+          }
+
+          await loadSample('deterministic', activeSession.user.id, activeSession.isDemo)
+          if (requestedTab === 'new-analysis' || requestedTab === 'projects' || requestedTab === 'profile') {
+            setTab(requestedTab)
+          }
+          return
         }
         await loadSample('deterministic', activeSession.user.id, activeSession.isDemo)
       } catch (initError) {
