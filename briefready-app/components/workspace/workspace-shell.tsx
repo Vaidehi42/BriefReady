@@ -1,0 +1,1353 @@
+'use client'
+
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  AlertTriangle,
+  ArrowLeft,
+  CheckCircle2,
+  ChevronUp,
+  ClipboardCheck,
+  Columns2,
+  Download,
+  FileText,
+  FolderKanban,
+  GitCompareArrows,
+  History,
+  LayoutGrid,
+  ListChecks,
+  Loader2,
+  Mail,
+  Menu,
+  MessageSquareText,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Settings,
+  ShieldAlert,
+  ShieldCheck,
+  Sliders,
+  Sun,
+  Trash2,
+  User,
+  X,
+} from 'lucide-react'
+import { Logo } from '@/components/brand/logo'
+import {
+  ApiError,
+  analyzeSmart,
+  normalizeStatus,
+  type AnalysisMode,
+  type AnalyzeResponse,
+  type Brief,
+  type ClarificationQuestion,
+} from '@/lib/api'
+import {
+  analyzeDeterministic,
+  getDeterministicExamples,
+  getDeterministicSample,
+} from '@/lib/deterministic-engine'
+import type { ClarificationLogEntry, DeliverableEntry } from '@/lib/export'
+import { getDemoSession, signOutDemo, updateDemoPreferences, updateDemoProfile, type DemoSession } from '@/lib/auth-service'
+import type { Project } from '@/lib/models'
+import {
+  archiveProject,
+  createProjectFromAnalysis,
+  deleteProject,
+  listProjects,
+  resetDemoProjects,
+  restoreProject,
+  updateProject,
+  upsertSampleProject,
+} from '@/lib/project-service'
+import {
+  clearHistory,
+  deleteReview,
+  listProjectActivity,
+  loadHistory,
+  recordActivity,
+  saveReview,
+  type SavedReview,
+} from '@/lib/history'
+import { deriveProjectMetadata, type ProjectMetadata } from '@/lib/project-meta'
+import { segmentSource } from '@/lib/highlight'
+import { STATUS_META, STATUS_ORDER } from '@/lib/status'
+import { cn } from '@/lib/utils'
+import { BriefAssist } from './brief-assist'
+import { CommunicationStudio } from './communication-studio'
+import { Contradictions } from './contradictions'
+import { Deliverables } from './deliverables'
+import { EvidenceExplorer } from './evidence-explorer'
+import { ExportCentre } from './export-centre'
+import { MyProjects } from './my-projects'
+import { NewAnalysisView } from './new-analysis-view'
+import { Overview } from './overview'
+import { ProfileView, PreferencesView, AccountSettingsView } from './profile-views'
+import { ProjectHistory } from './project-history'
+import { Questions } from './questions'
+import { RequirementReview } from './requirement-review'
+import { ScopeChanges } from './scope-changes'
+import { StructuredBrief } from './structured-brief'
+import { VerificationGate } from './verification-gate'
+
+export type WorkflowTab =
+  | 'projects'
+  | 'new-analysis'
+  | 'overview'
+  | 'requirements'
+  | 'evidence'
+  | 'verification'
+  | 'questions'
+  | 'brief'
+  | 'deliverables'
+  | 'readiness'
+  | 'scope-changes'
+  | 'communication'
+  | 'exports'
+  | 'history'
+  | 'profile'
+  | 'preferences'
+  | 'account'
+
+export type ViewId = WorkflowTab
+
+const INSPECTOR_ALLOWED_TABS = new Set<WorkflowTab>([
+  'overview',
+  'requirements',
+  'verification',
+  'questions',
+  'brief',
+])
+
+const TAB_META: Record<WorkflowTab, { title: string; subtitle: string }> = {
+  projects: {
+    title: 'My Projects',
+    subtitle: 'Manage active client requirement reviews, briefs, and deliverables.',
+  },
+  'new-analysis': {
+    title: 'Review a new client request',
+    subtitle: 'Paste the raw email or message in the right-hand inspector to extract and verify requirements.',
+  },
+  overview: {
+    title: 'Project overview',
+    subtitle: 'What the client confirmed, what remains unresolved, and recommended next steps.',
+  },
+  requirements: {
+    title: 'Requirement review',
+    subtitle: 'Inspect every extracted requirement, supporting quotation, and detected contradiction.',
+  },
+  evidence: {
+    title: 'Inspect supporting evidence',
+    subtitle: 'Click any requirement or highlighted phrase to trace claims back to the original request.',
+  },
+  verification: {
+    title: 'Evidence verification gate',
+    subtitle: 'How claims are checked against exact source wording before being marked Confirmed.',
+  },
+  questions: {
+    title: 'Prepare questions for your client',
+    subtitle: 'Prioritised by scope impact, dependency impact, and rework risk (P = S + D + R).',
+  },
+  brief: {
+    title: 'Draft project brief',
+    subtitle: 'Built from confirmed requirements only. Unresolved fields remain marked To be confirmed.',
+  },
+  deliverables: {
+    title: 'Deliverables checklist',
+    subtitle: 'Track confirmed deliverables separately from manually added tasks.',
+  },
+  readiness: {
+    title: 'Project readiness',
+    subtitle: 'Transparent assessment of blockers, contradictions, and missing decisions.',
+  },
+  'scope-changes': {
+    title: 'Review changes to the agreed scope',
+    subtitle: 'Compare your reviewed baseline brief against a subsequent client request.',
+  },
+  communication: {
+    title: 'Client Communication Studio',
+    subtitle: 'Draft, edit, and send clarification emails or WhatsApp messages from your project analysis.',
+  },
+  exports: {
+    title: 'Export your reviewed project brief',
+    subtitle: 'Download or copy client-facing briefs and internal evidence verification reports.',
+  },
+  history: {
+    title: 'Review history',
+    subtitle: 'Browser-local autosaved reviews. No data leaves your device in Deterministic mode.',
+  },
+  profile: {
+    title: 'My Profile',
+    subtitle: 'Freelancer profile and derived activity summary (Demo session).',
+  },
+  preferences: {
+    title: 'Workspace Preferences',
+    subtitle: 'Configure default analysis engine and clarification wording.',
+  },
+  account: {
+    title: 'Account & Security',
+    subtitle: 'Demo session management and backend integration status.',
+  },
+}
+
+interface SidebarItem {
+  id: WorkflowTab
+  label: string
+  icon: typeof LayoutGrid
+  count?: number
+  group: 'Workspace' | 'Project Intelligence' | 'Output'
+}
+
+function getReadiness(analysis: AnalyzeResponse) {
+  const highQuestions = analysis.questions.filter((q) => q.priority_label === 'High').length
+  const missingCount = analysis.items.filter((i) => i.status === 'Missing').length
+  const contraCount = analysis.contradictions.length
+
+  if (contraCount > 0 || highQuestions > 0) {
+    return {
+      label: 'Clarification required',
+      tone: 'border-missing/30 bg-missing/8 text-missing',
+      detail: `${contraCount} contradiction(s) and ${highQuestions} high-priority question(s) should be resolved before estimating.`,
+    }
+  }
+  if (missingCount > 0 || analysis.needs_manual_review) {
+    return {
+      label: 'Ready for client review',
+      tone: 'border-unclear/30 bg-unclear/8 text-unclear',
+      detail: `${missingCount} missing decision(s) remain. Share the draft brief and questions with the client.`,
+    }
+  }
+  return {
+    label: 'Ready for human approval',
+    tone: 'border-confirmed/30 bg-confirmed/8 text-confirmed',
+    detail: 'No contradictions or high-priority blockers detected. Review the brief and approve.',
+  }
+}
+
+export function WorkspaceShell() {
+  const router = useRouter()
+  const [session, setSession] = useState<DemoSession>(() => getDemoSession())
+  const [projects, setProjects] = useState<Project[]>([])
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false)
+  const [tab, setTab] = useState<WorkflowTab>('overview')
+  const [darkMode, setDarkMode] = useState(false)
+  const [mode, setMode] = useState<AnalysisMode>('deterministic')
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const [sourceOpen, setSourceOpen] = useState(true)
+  const [assistOpen, setAssistOpen] = useState(false)
+  const [assistPrompt, setAssistPrompt] = useState<string | null>(null)
+  const [isEditingRequest, setIsEditingRequest] = useState(false)
+  const [selectedReqId, setSelectedReqId] = useState<string | null>(null)
+  const inspectorSourceRef = useRef<HTMLDivElement>(null)
+  const [privateSession, setPrivateSession] = useState(false)
+
+  const [draftText, setDraftText] = useState('')
+  const [projectName, setProjectName] = useState('')
+  const [projectMeta, setProjectMeta] = useState<ProjectMetadata | null>(null)
+  const [analysis, setAnalysis] = useState<AnalyzeResponse | null>(null)
+  const [originalBrief, setOriginalBrief] = useState<Brief | null>(null)
+  const [deliverables, setDeliverables] = useState<DeliverableEntry[]>([])
+  const [selectedQuestionIds, setSelectedQuestionIds] = useState<Record<string, boolean>>({})
+  const [clarificationLog, setClarificationLog] = useState<ClarificationLogEntry[]>([])
+  const [history, setHistory] = useState<SavedReview[]>([])
+  const [reviewId, setReviewId] = useState<string>(() => `rev-${Date.now()}`)
+
+  const [loading, setLoading] = useState(true)
+  const [analyzing, setAnalyzing] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const [examples, setExamples] = useState<Array<{ label: string; text: string }>>([])
+
+  const applyResult = useCallback(
+    (data: AnalyzeResponse, saveToHistory = true, overrideName?: string, createNewProject = true) => {
+      const r = getReadiness(data)
+      const meta = deriveProjectMetadata(data, {
+        id: createNewProject ? undefined : 'sample-demo',
+        overrideName: overrideName || undefined,
+        readinessLabel: r.label,
+      })
+      setProjectMeta(meta)
+      setAnalysis(data)
+      setOriginalBrief(data.brief ? JSON.parse(JSON.stringify(data.brief)) : null)
+      setDraftText(data.original_text)
+      const initialDeliverables: DeliverableEntry[] = data.deliverables_checklist.map((label) => ({
+        label,
+        checked: false,
+        source: 'confirmed',
+      }))
+      setDeliverables(initialDeliverables)
+      const qMap: Record<string, boolean> = {}
+      data.questions.forEach((q) => {
+        qMap[q.id] = true
+      })
+      setSelectedQuestionIds(qMap)
+      setClarificationLog([])
+      setSelectedReqId(null)
+
+      if (createNewProject) {
+        const newId = `rev-${Date.now()}`
+        setReviewId(newId)
+        const proj = createProjectFromAnalysis({
+          ownerId: session.user.id,
+          analysis: data,
+          overrideName: overrideName || undefined,
+          readinessLabel: r.label,
+          deliverables: initialDeliverables,
+        })
+        setProjects(listProjects(session.user.id, true))
+        setProjectMeta((prev) => (prev ? { ...prev, id: proj.id } : prev))
+        recordActivity({
+          id: `act-${Date.now()}`,
+          projectId: proj.id,
+          type: 'analysis',
+          title: 'Initial project analysis',
+          description: `Extracted ${data.items.length} requirements (${data.contradictions.length} contradictions, ${data.questions.length} questions).`,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          version: 1,
+        })
+        if (saveToHistory && !privateSession) {
+          const updated = saveReview({
+            id: newId,
+            title: data.brief?.title || 'Untitled request',
+            savedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            analysis: data,
+            customDeliverables: initialDeliverables,
+          })
+          setHistory(updated)
+        }
+      } else {
+        setReviewId('sample-demo')
+        upsertSampleProject({
+          ownerId: session.user.id,
+          analysis: data,
+          readinessLabel: r.label,
+          deliverables: initialDeliverables,
+        })
+        setProjects(listProjects(session.user.id, true))
+      }
+    },
+    [privateSession, session.user.id],
+  )
+
+  const loadSample = useCallback(
+    async (targetMode: AnalysisMode = mode) => {
+      setLoading(true)
+      setError(null)
+      try {
+        // The built-in sample is always produced by the in-browser engine, so it
+        // works in both modes without an API key.
+        void targetMode
+        const data = getDeterministicSample()
+        applyResult(data, false, undefined, false)
+      } catch (err) {
+        const msg = err instanceof ApiError ? err.detail : 'Failed to load sample analysis.'
+        setError(msg)
+      } finally {
+        setLoading(false)
+      }
+    },
+    [applyResult, mode],
+  )
+
+  useEffect(() => {
+    setExamples(getDeterministicExamples())
+    setHistory(loadHistory())
+    loadSample('deterministic')
+  }, [loadSample])
+
+  useEffect(() => {
+    if (!analysis || privateSession || reviewId === 'sample-demo') return
+    const updated = saveReview({
+      id: reviewId,
+      title: analysis.brief?.title || 'Untitled request',
+      savedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      analysis,
+      customDeliverables: deliverables,
+    })
+    setHistory(updated)
+  }, [analysis, deliverables, privateSession, reviewId])
+
+  const handleAnalyze = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const trimmed = draftText.trim()
+    if (!trimmed) {
+      setError('Paste a client project request first.')
+      return
+    }
+    setAnalyzing(true)
+    setError(null)
+    try {
+      let result: AnalyzeResponse
+      if (mode === 'deterministic') {
+        result = analyzeDeterministic(trimmed)
+      } else {
+        // Server pipeline: Gemini proposes, the Evidence Gate verifies (server/analysis.ts).
+        result = await analyzeSmart(trimmed)
+      }
+      if (projectName.trim() && result.brief) {
+        result = { ...result, brief: { ...result.brief, title: projectName.trim() } }
+      }
+      applyResult(result, true, projectName)
+      setSourceOpen(false)
+      setTab('overview')
+    } catch (err) {
+      const msg =
+        err instanceof ApiError
+          ? err.detail
+          : err instanceof Error
+            ? err.message
+            : 'Analysis failed. Please try again.'
+      setError(msg)
+    } finally {
+      setAnalyzing(false)
+    }
+  }
+
+  const selectRequirement = useCallback((id: string) => {
+    setSelectedReqId(id)
+    setSourceOpen(true)
+    setIsEditingRequest(false)
+    requestAnimationFrame(() => {
+      inspectorSourceRef.current?.querySelector(`[data-ref="${id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    })
+  }, [])
+
+  const inspectorSegments = useMemo(() => {
+    if (!analysis) return []
+    const spans = analysis.items
+      .filter((i) => (i.status === 'Confirmed' || i.status === 'Unclear') && i.source_quote)
+      .map((i) => ({
+        quote: i.source_quote as string,
+        refId: i.id,
+        start: i.char_start,
+        end: i.char_end,
+      }))
+    for (const c of analysis.contradictions) {
+      spans.push({ quote: c.quote_a, refId: `contra:${c.id}:a`, start: c.char_start_a, end: c.char_end_a })
+      spans.push({ quote: c.quote_b, refId: `contra:${c.id}:b`, start: c.char_start_b, end: c.char_end_b })
+    }
+    return segmentSource(analysis.original_text, spans)
+  }, [analysis])
+
+  const selectedQuestions = useMemo(
+    () => (analysis?.questions ?? []).filter((q) => selectedQuestionIds[q.id] !== false),
+    [analysis, selectedQuestionIds],
+  )
+
+  const unresolvedCount = useMemo(
+    () => (analysis?.items ?? []).filter((i) => i.status === 'Unclear' || i.status === 'Missing').length,
+    [analysis],
+  )
+
+  const sidebarItems: SidebarItem[] = [
+    { id: 'projects', label: 'My Projects', icon: FolderKanban, count: projects.filter((p) => !p.archivedAt).length || undefined, group: 'Workspace' },
+    { id: 'overview', label: 'Overview', icon: LayoutGrid, group: 'Workspace' },
+    { id: 'requirements', label: 'Requirement Review', icon: ClipboardCheck, count: unresolvedCount || undefined, group: 'Workspace' },
+    { id: 'evidence', label: 'Evidence Explorer', icon: Columns2, group: 'Workspace' },
+    { id: 'verification', label: 'Verification Gate', icon: ShieldCheck, group: 'Workspace' },
+    { id: 'questions', label: 'Clarification Questions', icon: MessageSquareText, count: analysis?.questions.length || undefined, group: 'Workspace' },
+    { id: 'brief', label: 'Project Brief', icon: FileText, group: 'Workspace' },
+    { id: 'deliverables', label: 'Deliverables Checklist', icon: ListChecks, count: deliverables.length || undefined, group: 'Workspace' },
+    { id: 'readiness', label: 'Project Readiness', icon: ShieldAlert, group: 'Project Intelligence' },
+    { id: 'scope-changes', label: 'Scope Changes', icon: GitCompareArrows, group: 'Project Intelligence' },
+    { id: 'communication', label: 'Client Communication', icon: Mail, group: 'Output' },
+    { id: 'exports', label: 'Reports & Exports', icon: Download, group: 'Output' },
+    { id: 'history', label: 'Activity & History', icon: History, group: 'Output' },
+  ]
+
+  const readiness = analysis ? getReadiness(analysis) : null
+
+  const selectTab = (next: WorkflowTab) => {
+    setTab(next)
+    if (next === 'requirements') {
+      setSourceOpen(true)
+    } else {
+      setSourceOpen(false)
+    }
+    setMobileNavOpen(false)
+  }
+
+  const renderSidebarContent = (collapsed: boolean) => (
+    <div className="flex h-full flex-col">
+      <div className={cn('flex h-14 items-center border-b border-white/10', collapsed ? 'justify-center px-2' : 'justify-between px-4')}>
+        {!collapsed && <Logo href="/" />}
+        <button
+          type="button"
+          onClick={() => setSidebarCollapsed((c) => !c)}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          className="hidden size-7 items-center justify-center rounded-md text-white/70 hover:bg-white/10 hover:text-white lg:inline-flex"
+        >
+          {collapsed ? <PanelLeftOpen className="size-4" aria-hidden="true" /> : <PanelLeftClose className="size-4" aria-hidden="true" />}
+        </button>
+      </div>
+
+      {/* Sidebar Project Identity Card */}
+      {projectMeta && (
+        <div className={cn('px-3 pt-3 pb-2', collapsed && 'px-2')}>
+          {collapsed ? (
+            <div
+              title={`${projectMeta.name} — ${projectMeta.description}`}
+              className="flex h-9 w-full items-center justify-center rounded-md border border-white/10 bg-white/[0.06] text-white/85"
+            >
+              <FileText className="size-4" aria-hidden="true" />
+            </div>
+          ) : (
+            <div className="rounded-md border border-white/10 bg-white/[0.06] px-3 py-2.5">
+              <p className="truncate text-xs font-semibold text-white" title={projectMeta.name}>
+                {projectMeta.name}
+              </p>
+              <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-white/65">
+                {projectMeta.description}
+              </p>
+              <p className="mt-1.5 text-[10px] font-medium text-white/55">{projectMeta.readinessLabel}</p>
+            </div>
+          )}
+        </div>
+      )}
+
+      <nav aria-label="Workspace navigation" className={cn('flex-1 space-y-5 overflow-y-auto py-2', collapsed ? 'px-2' : 'px-3')}>
+        {(['Workspace', 'Project Intelligence', 'Output'] as const).map((group) => (
+          <div key={group} className="space-y-1">
+            {!collapsed && (
+              <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-white/45">
+                {group}
+              </p>
+            )}
+            <ul className="space-y-0.5">
+              {sidebarItems
+                .filter((item) => item.group === group)
+                .map((item) => {
+                  const active = tab === item.id
+                  return (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        onClick={() => selectTab(item.id)}
+                        title={collapsed ? item.label : undefined}
+                        aria-current={active ? 'page' : undefined}
+                        className={cn(
+                          'flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-[13px] transition-colors',
+                          collapsed && 'justify-center px-0',
+                          active
+                            ? 'bg-white/12 font-medium text-white'
+                            : 'text-white/70 hover:bg-white/8 hover:text-white',
+                        )}
+                      >
+                        <item.icon className="size-4 shrink-0" aria-hidden="true" />
+                        {!collapsed && <span className="truncate">{item.label}</span>}
+                        {!collapsed && item.count !== undefined && (
+                          <span className="ml-auto font-mono text-[11px] tabular-nums text-white/55">
+                            {item.count}
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  )
+                })}
+            </ul>
+          </div>
+        ))}
+      </nav>
+
+      <div className={cn('border-t border-white/10 p-3', collapsed && 'px-2')}>
+        <button
+          type="button"
+          onClick={() => {
+            setProjectName('')
+            setDraftText('')
+            setError(null)
+            selectTab('new-analysis')
+          }}
+          title={collapsed ? 'New Analysis' : undefined}
+          className={cn(
+            'flex h-9 w-full items-center justify-center gap-2 rounded-md border border-white/15 bg-white/[0.08] text-xs font-medium text-white transition-colors hover:bg-white/[0.14]',
+            collapsed && 'px-0',
+          )}
+        >
+          <Plus className="size-4 shrink-0" aria-hidden="true" />
+          {!collapsed && <span>New Analysis</span>}
+        </button>
+      </div>
+
+      {/* Bottom Profile Button & Compact Account Menu */}
+      <div className={cn('relative border-t border-white/10 p-2.5', collapsed && 'px-2')}>
+        {profileMenuOpen && !collapsed && (
+          <div className="mb-2 rounded-md border border-white/15 bg-[#08172B] p-1.5 text-xs shadow-lg">
+            <div className="border-b border-white/10 px-2.5 py-1.5">
+              <p className="truncate font-medium text-white">{session.user.name}</p>
+              <p className="truncate text-[10px] text-white/60">{session.user.email}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setProfileMenuOpen(false)
+                selectTab('profile')
+              }}
+              className="mt-1 flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-white/80 hover:bg-white/10 hover:text-white"
+            >
+              <User className="size-3.5" aria-hidden="true" />
+              My Profile
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setProfileMenuOpen(false)
+                selectTab('preferences')
+              }}
+              className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-white/80 hover:bg-white/10 hover:text-white"
+            >
+              <Sliders className="size-3.5" aria-hidden="true" />
+              Preferences
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setProfileMenuOpen(false)
+                selectTab('account')
+              }}
+              className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-white/80 hover:bg-white/10 hover:text-white"
+            >
+              <Settings className="size-3.5" aria-hidden="true" />
+              Account &amp; Security
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setProfileMenuOpen(false)
+                signOutDemo()
+                router.push('/login')
+              }}
+              className="mt-1 flex w-full items-center gap-2 rounded border-t border-white/10 px-2.5 pt-2 pb-1 text-left text-[#FF879D] hover:bg-white/10"
+            >
+              Sign Out
+            </button>
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => setProfileMenuOpen((o) => !o)}
+          title={collapsed ? `${session.user.name} (Profile)` : undefined}
+          className={cn(
+            'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-white/10',
+            collapsed && 'justify-center px-0',
+          )}
+        >
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#1D4ED8] text-[11px] font-semibold text-white">
+            {session.user.name
+              .split(' ')
+              .map((w) => w[0])
+              .join('')
+              .slice(0, 2)
+              .toUpperCase()}
+          </span>
+          {!collapsed && (
+            <>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-xs font-medium text-white">{session.user.name}</span>
+                <span className="block truncate text-[10px] text-white/60">Demo Freelancer</span>
+              </span>
+              <ChevronUp className={cn('size-3.5 text-white/60 transition-transform', profileMenuOpen && 'rotate-180')} aria-hidden="true" />
+            </>
+          )}
+        </button>
+      </div>
+    </div>
+  )
+
+  return (
+    <div className={cn('flex min-h-svh bg-background text-foreground', darkMode ? 'dark' : 'light')}>
+      {/* Persistent Left Sidebar (Desktop) */}
+      <aside
+        className={cn(
+          'sticky top-0 hidden h-svh shrink-0 border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-200 lg:block',
+          sidebarCollapsed ? 'w-16' : 'w-[240px]',
+        )}
+      >
+        {renderSidebarContent(sidebarCollapsed)}
+      </aside>
+
+      {/* Mobile Navigation Drawer */}
+      {mobileNavOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <button
+            type="button"
+            aria-label="Close navigation"
+            onClick={() => setMobileNavOpen(false)}
+            className="absolute inset-0 bg-[#0B1F3A]/50"
+          />
+          <div className="relative h-full w-64 bg-[#0B1F3A] text-white shadow-xl">
+            <button
+              type="button"
+              aria-label="Close navigation"
+              onClick={() => setMobileNavOpen(false)}
+              className="absolute right-3 top-3 inline-flex size-8 items-center justify-center rounded-md text-white/70 hover:bg-white/10 hover:text-white"
+            >
+              <X className="size-4" aria-hidden="true" />
+            </button>
+            {renderSidebarContent(false)}
+          </div>
+        </div>
+      )}
+
+      {/* Main Content + Header */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-2.5 md:px-6">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label="Open navigation"
+              className="inline-flex size-8 items-center justify-center rounded-md border border-border text-foreground lg:hidden"
+            >
+              <Menu className="size-4" aria-hidden="true" />
+            </button>
+            <div className="min-w-0">
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <span className="truncate max-w-[200px] sm:max-w-xs">{projectMeta?.name || 'BriefReady'}</span>
+                <span aria-hidden="true">/</span>
+                <span className="text-foreground">{TAB_META[tab].title}</span>
+              </p>
+              <h1 className="truncate text-lg font-semibold tracking-tight text-foreground">{TAB_META[tab].title}</h1>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setDarkMode((d) => !d)}
+              aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+              className="inline-flex size-8 items-center justify-center rounded-md border border-border bg-card text-foreground hover:bg-accent"
+            >
+              {darkMode ? <Sun className="size-3.5" aria-hidden="true" /> : <Moon className="size-3.5" aria-hidden="true" />}
+            </button>
+            <Link
+              href="/"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground hover:bg-accent"
+            >
+              <ArrowLeft className="size-3.5" aria-hidden="true" />
+              Back to site
+            </Link>
+            <label className="sr-only" htmlFor="analysis-mode">
+              Analysis mode
+            </label>
+            <select
+              id="analysis-mode"
+              value={mode}
+              onChange={(e) => setMode(e.target.value as AnalysisMode)}
+              className="h-8 rounded-md border border-border bg-input px-2.5 text-xs font-medium text-foreground focus:border-[#3B5BDB] focus:outline-none"
+            >
+              <option value="deterministic">Offline Analysis (Deterministic)</option>
+              <option value="ai">Smart Analysis (AI-Assisted, Gemini)</option>
+            </select>
+
+            {INSPECTOR_ALLOWED_TABS.has(tab) && (
+              <button
+                type="button"
+                onClick={() => setSourceOpen((o) => !o)}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground hover:bg-accent"
+              >
+                {sourceOpen ? <PanelLeftClose className="size-3.5 rotate-180" aria-hidden="true" /> : <PanelLeftOpen className="size-3.5 rotate-180" aria-hidden="true" />}
+                <span>{sourceOpen ? 'Hide inspector' : 'Show inspector'}</span>
+              </button>
+            )}
+          </div>
+        </header>
+
+        {error && (
+          <div role="alert" className="border-b border-[#B4233A]/30 bg-[#B4233A]/10 px-4 py-2.5 text-xs text-[#B4233A] md:px-6">
+            <div className="flex items-center justify-between gap-3">
+              <span className="flex items-center gap-2 font-medium">
+                <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+                {error}
+              </span>
+              <button
+                type="button"
+                onClick={() => loadSample(mode)}
+                className="rounded border border-[#B4233A]/40 px-2.5 py-1 text-[11px] font-medium hover:bg-[#B4233A]/10"
+              >
+                Load sample
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="flex flex-1 flex-col gap-5 p-4 md:p-6 lg:flex-row lg:items-start">
+          {/* Centre Region — Main Workspace */}
+          <main className="flex min-w-0 flex-1 flex-col gap-5">
+            {loading ? (
+              <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-border bg-card py-20 text-center">
+                <Loader2 className="size-6 animate-spin text-[#3B5BDB]" aria-hidden="true" />
+                <p className="text-sm font-medium text-foreground">Loading requirement review...</p>
+              </div>
+            ) : !analysis ? (
+              <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-border bg-card px-6 py-16 text-center">
+                <p className="text-sm font-medium text-foreground">No analysis loaded</p>
+                <p className="text-xs text-muted-foreground">Paste a client request and click &ldquo;Review this request&rdquo;.</p>
+              </div>
+            ) : (
+              <>
+                {tab !== 'overview' && tab !== 'new-analysis' && tab !== 'projects' && (
+                  <div className="border-b border-border pb-3">
+                    <h2 className="text-[22px] font-semibold tracking-tight text-foreground">{TAB_META[tab].title}</h2>
+                    <p className="mt-0.5 text-sm text-muted-foreground">{TAB_META[tab].subtitle}</p>
+                  </div>
+                )}
+
+                {tab === 'projects' && (
+                  <MyProjects
+                    projects={projects}
+                    activeProjectId={projectMeta?.id ?? null}
+                    onOpenProject={(id) => {
+                      const p = projects.find((x) => x.id === id)
+                      if (!p) return
+                      setAnalysis(p.analysisResult)
+                      setDeliverables(p.deliverables)
+                      setClarificationLog(p.clarificationLog)
+                      setProjectMeta({
+                        id: p.id,
+                        name: p.name,
+                        description: p.description,
+                        summary: p.analysisResult.brief?.summary || '',
+                        projectType: p.projectType,
+                        createdAt: p.createdAt,
+                        updatedAt: p.updatedAt,
+                        version: p.analysisVersion,
+                        method: p.analysisResult.analysis_mode ?? 'deterministic',
+                        readinessLabel: p.readinessLabel,
+                      })
+                      selectTab('overview')
+                    }}
+                    onNewAnalysis={() => {
+                      setProjectName('')
+                      setDraftText('')
+                      setError(null)
+                      selectTab('new-analysis')
+                    }}
+                    onRenameProject={(id, name) => {
+                      updateProject(id, { name })
+                      setProjects(listProjects(session.user.id, true))
+                      if (projectMeta?.id === id) setProjectMeta((prev) => (prev ? { ...prev, name } : prev))
+                    }}
+                    onArchiveProject={(id) => {
+                      archiveProject(id)
+                      setProjects(listProjects(session.user.id, true))
+                    }}
+                    onRestoreProject={(id) => {
+                      restoreProject(id)
+                      setProjects(listProjects(session.user.id, true))
+                    }}
+                    onDeleteProject={(id) => {
+                      deleteProject(id)
+                      setProjects(listProjects(session.user.id, true))
+                    }}
+                  />
+                )}
+
+                {tab === 'profile' && (
+                  <ProfileView
+                    session={session}
+                    projects={projects}
+                    onSaveProfile={(patch) => setSession(updateDemoProfile(patch))}
+                  />
+                )}
+
+                {tab === 'preferences' && (
+                  <PreferencesView
+                    preferences={session.preferences}
+                    onSavePreferences={(patch) => {
+                      const next = updateDemoPreferences(patch)
+                      setSession(next)
+                      if (patch.defaultAnalysisEngine) setMode(patch.defaultAnalysisEngine)
+                    }}
+                  />
+                )}
+
+                {tab === 'account' && (
+                  <AccountSettingsView
+                    session={session}
+                    onResetDemoData={() => {
+                      resetDemoProjects()
+                      clearHistory()
+                      setProjects([])
+                      setHistory([])
+                      loadSample('deterministic')
+                      selectTab('projects')
+                    }}
+                    onSignOut={() => {
+                      signOutDemo()
+                      router.push('/login')
+                    }}
+                  />
+                )}
+
+                {tab === 'new-analysis' && (
+                  <NewAnalysisView
+                    projectName={projectName}
+                    onProjectNameChange={setProjectName}
+                    draftText={draftText}
+                    onDraftTextChange={setDraftText}
+                    mode={mode}
+                    onModeChange={setMode}
+                    examples={examples}
+                    analyzing={analyzing}
+                    error={error}
+                    onLoadSample={() => {
+                      const sample = getDeterministicSample()
+                      setDraftText(sample.original_text)
+                    }}
+                    onSubmit={handleAnalyze}
+                  />
+                )}
+
+                {tab === 'overview' && projectMeta && (
+                  <Overview
+                    analysis={analysis}
+                    projectMeta={projectMeta}
+                    onUpdateMeta={(name, description) => {
+                      setProjectMeta((prev) => (prev ? { ...prev, name, description } : prev))
+                      setAnalysis((prev) =>
+                        prev && prev.brief ? { ...prev, brief: { ...prev.brief, title: name } } : prev,
+                      )
+                    }}
+                    deliverables={deliverables}
+                    clarificationLog={clarificationLog}
+                    onNavigate={selectTab}
+                  />
+                )}
+
+                {tab === 'requirements' && (
+                  <div className="flex flex-col gap-6">
+                    <RequirementReview
+                      items={analysis.items}
+                      selectedId={selectedReqId}
+                      onSelect={selectRequirement}
+                    />
+                    {analysis.contradictions.length > 0 && (
+                      <section className="flex flex-col gap-3">
+                        <h2 className="text-base font-semibold text-foreground">Detected contradictions</h2>
+                        <Contradictions contradictions={analysis.contradictions} />
+                      </section>
+                    )}
+                  </div>
+                )}
+
+                {tab === 'evidence' && (
+                  <EvidenceExplorer originalText={analysis.original_text} items={analysis.items} />
+                )}
+
+                {tab === 'verification' && <VerificationGate analysis={analysis} />}
+
+                {tab === 'questions' && (
+                  <Questions
+                    questions={analysis.questions}
+                    selectedIds={selectedQuestionIds}
+                    onToggleSelect={(id) =>
+                      setSelectedQuestionIds((prev) => ({ ...prev, [id]: prev[id] === false }))
+                    }
+                    onUpdateQuestion={(id, text) => {
+                      setAnalysis((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              questions: prev.questions.map((q) => (q.id === id ? { ...q, question: text } : q)),
+                            }
+                          : prev,
+                      )
+                    }}
+                    onAddQuestion={(text) => {
+                      const newQ: ClarificationQuestion = {
+                        id: `custom-${Date.now()}`,
+                        question: text,
+                        scope_impact: 2,
+                        dependency_impact: 2,
+                        rework_risk: 2,
+                        priority_score: 6,
+                        priority_label: 'Medium',
+                        linked_item_id: null,
+                      }
+                      setAnalysis((prev) =>
+                        prev ? { ...prev, questions: [...prev.questions, newQ] } : prev,
+                      )
+                      setSelectedQuestionIds((prev) => ({ ...prev, [newQ.id]: true }))
+                    }}
+                    clarificationLog={clarificationLog}
+                    onRecordClarification={(entry) =>
+                      setClarificationLog((prev) => [entry, ...prev])
+                    }
+                  />
+                )}
+
+                {tab === 'brief' && (
+                  <StructuredBrief
+                    brief={analysis.brief}
+                    originalBrief={originalBrief}
+                    items={analysis.items}
+                    onChangeBrief={(nextBrief) =>
+                      setAnalysis((prev) => (prev ? { ...prev, brief: nextBrief } : prev))
+                    }
+                  />
+                )}
+
+                {tab === 'deliverables' && (
+                  <Deliverables deliverables={deliverables} onChange={setDeliverables} />
+                )}
+
+                {tab === 'readiness' && readiness && (
+                  <section className="rounded-lg border border-border bg-card p-5 shadow-hairline">
+                    <h2 className="text-base font-semibold text-foreground">Project Readiness</h2>
+                    <div className={cn('mt-3 flex items-start gap-2.5 rounded-lg border px-4 py-3 text-xs', readiness.tone)}>
+                      <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                      <div>
+                        <span className="font-semibold">{readiness.label}:</span> {readiness.detail}
+                      </div>
+                    </div>
+                  </section>
+                )}
+
+                {tab === 'scope-changes' && <ScopeChanges baseline={analysis} />}
+
+                {tab === 'communication' && projectMeta && (
+                  <CommunicationStudio
+                    analysis={analysis}
+                    projectMeta={projectMeta}
+                    session={session}
+                    selectedQuestions={selectedQuestions}
+                    onOpenQuestions={() => selectTab('questions')}
+                  />
+                )}
+
+                {tab === 'exports' && projectMeta && (
+                  <ExportCentre
+                    analysis={analysis}
+                    projectMeta={projectMeta}
+                    session={session}
+                    deliverables={deliverables}
+                    selectedQuestions={selectedQuestions}
+                    clarificationLog={clarificationLog}
+                  />
+                )}
+
+                {tab === 'history' && (
+                  <section className="rounded-lg border border-border bg-card p-5 shadow-hairline">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h2 className="text-base font-semibold text-foreground">Review History</h2>
+                        <p className="text-xs text-muted-foreground">
+                          Saved locally in this browser. Smart Analysis sends the request text to Gemini for extraction.
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <label className="inline-flex items-center gap-1.5 text-xs text-foreground">
+                          <input
+                            type="checkbox"
+                            checked={privateSession}
+                            onChange={(e) => setPrivateSession(e.target.checked)}
+                            className="accent-[#0B1F3A]"
+                          />
+                          Session-only (don&apos;t save)
+                        </label>
+                        {history.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              clearHistory()
+                              setHistory([])
+                            }}
+                            className="text-xs text-[#B4233A] hover:underline"
+                          >
+                            Clear all
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    {history.length === 0 ? (
+                      <p className="mt-4 text-xs text-muted-foreground">No saved reviews yet.</p>
+                    ) : (
+                      <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+                        {history.map((item) => (
+                          <li
+                            key={item.id}
+                            className="flex items-center justify-between gap-2 rounded-md border border-border bg-input px-3 py-2 text-xs"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                applyResult(item.analysis, false)
+                                setReviewId(item.id)
+                                if (item.customDeliverables) setDeliverables(item.customDeliverables)
+                                selectTab('overview')
+                              }}
+                              className="min-w-0 flex-1 text-left"
+                            >
+                              <p className="truncate font-medium text-foreground">{item.title}</p>
+                              <p className="text-[10px] text-muted-foreground">Saved {item.savedAt}</p>
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Delete ${item.title}`}
+                              onClick={() => setHistory(deleteReview(item.id))}
+                              className="text-muted-foreground hover:text-[#B4233A]"
+                            >
+                              <Trash2 className="size-3.5" aria-hidden="true" />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                )}
+              </>
+            )}
+          </main>
+
+          {/* Right Region — Contextual Inspector */}
+          {INSPECTOR_ALLOWED_TABS.has(tab) && sourceOpen && (
+            <aside aria-label="Contextual inspector" className="flex w-full shrink-0 flex-col gap-4 lg:sticky lg:top-[4.25rem] lg:w-[360px]">
+              {analysis && !isEditingRequest ? (
+                <div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
+                  <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
+                    <span className="text-xs font-semibold text-foreground">Original client request</span>
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingRequest(true)}
+                      className="inline-flex h-7 items-center gap-1 rounded border border-border bg-secondary px-2 text-[11px] font-medium text-foreground hover:bg-accent"
+                    >
+                      <Pencil className="size-3" aria-hidden="true" />
+                      Edit request
+                    </button>
+                  </div>
+
+                  {/* Compact status legend */}
+                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-3.5 rounded-[2px] bg-[#A7E8AC]" aria-hidden="true" />
+                      Confirmed
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-3.5 rounded-[2px] bg-[#F5DE80]" aria-hidden="true" />
+                      Unclear
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-3.5 rounded-[2px] bg-[#F2A4BC]" aria-hidden="true" />
+                      Contradiction
+                    </span>
+                  </div>
+
+                  {/* Read-only highlighted source document */}
+                  <div
+                    ref={inspectorSourceRef}
+                    className="max-h-[46svh] overflow-y-auto rounded-md border border-border bg-input p-4 text-[13px] leading-8 text-foreground"
+                  >
+                    <p className="whitespace-pre-wrap">
+                      {inspectorSegments.map((seg, idx) => {
+                        if (!seg.refId) return <span key={idx}>{seg.text}</span>
+                        const isContra = seg.refId.startsWith('contra:')
+                        const item = !isContra ? analysis.items.find((i) => i.id === seg.refId) : null
+                        const isSelected = seg.refId === selectedReqId
+                        const highlightClass = isContra
+                          ? 'marker-contradiction'
+                          : item?.status === 'Confirmed'
+                            ? 'marker-confirmed'
+                            : 'marker-unclear'
+                        return (
+                          <button
+                            key={`${seg.refId}-${idx}`}
+                            type="button"
+                            data-ref={seg.refId}
+                            onClick={() => {
+                              if (!isContra) {
+                                setSelectedReqId(seg.refId!)
+                                if (tab !== 'requirements' && tab !== 'evidence') {
+                                  setTab('requirements')
+                                }
+                              }
+                            }}
+                            className={cn(
+                              'inline text-left',
+                              highlightClass,
+                              isSelected && 'marker-selected',
+                            )}
+                          >
+                            {seg.text}
+                          </button>
+                        )
+                      })}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <form
+                  onSubmit={(e) => {
+                    handleAnalyze(e)
+                    setIsEditingRequest(false)
+                  }}
+                  className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="request-input" className="text-xs font-semibold text-foreground">
+                      Original client request
+                    </label>
+                    <span className="font-mono text-[11px] text-muted-foreground">{draftText.length} / 4000</span>
+                  </div>
+                  <textarea
+                    id="request-input"
+                    rows={8}
+                    value={draftText}
+                    onChange={(e) => setDraftText(e.target.value)}
+                    placeholder="Paste the client email or chat message here..."
+                    className="w-full rounded-md border border-border bg-input p-3 text-[13px] leading-relaxed text-foreground placeholder:text-muted-foreground focus:border-[#1D4ED8] focus:bg-card focus:outline-none"
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          loadSample(mode)
+                          setIsEditingRequest(false)
+                        }}
+                        disabled={loading || analyzing}
+                        className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground hover:bg-accent"
+                      >
+                        <RotateCcw className="size-3" aria-hidden="true" />
+                        Sample
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDraftText('')}
+                        className="inline-flex h-8 items-center rounded-md border border-border bg-card px-2.5 text-xs text-muted-foreground hover:text-foreground"
+                      >
+                        Clear
+                      </button>
+                      {analysis && (
+                        <button
+                          type="button"
+                          onClick={() => setIsEditingRequest(false)}
+                          className="inline-flex h-8 items-center rounded-md px-2 text-xs text-muted-foreground hover:text-foreground"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={analyzing || !draftText.trim() || draftText.length > 4000}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#1D4ED8] px-3.5 text-xs font-medium text-white hover:bg-[#1E40AF] disabled:opacity-50"
+                    >
+                      {analyzing && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
+                      {analyzing ? 'Analyzing...' : 'Review this request'}
+                    </button>
+                  </div>
+
+                  {examples.length > 0 && (
+                    <div className="border-t border-border pt-2.5">
+                      <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">Example requests:</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {examples.map((ex, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => setDraftText(ex.text)}
+                            className="rounded border border-border bg-input px-2 py-1 text-[11px] text-foreground hover:border-[#1D4ED8] hover:bg-accent"
+                          >
+                            {ex.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </form>
+              )}
+
+              {analysis && selectedReqId && (() => {
+                const sel = analysis.items.find((i) => i.id === selectedReqId)
+                if (!sel) return null
+                return (
+                  <div className="rounded-lg border border-border bg-card p-4 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[11px] text-muted-foreground">{sel.id} · {sel.category}</span>
+                      <span className="rounded bg-[#DBEAFE] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#1D4ED8]">{sel.status}</span>
+                    </div>
+                    <p className="mt-2 text-sm font-medium text-foreground">{sel.text}</p>
+                    {sel.source_quote && (
+                      <p className="mt-2 rounded border border-border bg-input p-2 italic text-muted-foreground">
+                        &ldquo;{sel.source_quote}&rdquo;
+                      </p>
+                    )}
+                    {sel.reason && <p className="mt-2 text-muted-foreground">{sel.reason}</p>}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAssistPrompt('Why was this requirement classified this way?')
+                        setAssistOpen(true)
+                      }}
+                      className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-medium text-[#1D4ED8] hover:underline"
+                    >
+                      Ask BriefAssist to explain
+                    </button>
+                  </div>
+                )
+              })()}
+
+              {analysis && (
+                <div className="rounded-lg border border-border bg-card p-4 text-xs">
+                  <p className="font-semibold text-foreground">Context summary</p>
+                  <dl className="mt-2 space-y-1.5 text-muted-foreground">
+                    <div className="flex justify-between">
+                      <dt>Confirmed</dt>
+                      <dd className="font-mono font-medium text-[#1F8A4C]">
+                        {analysis.items.filter((i) => i.status === 'Confirmed').length}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between">
+                      <dt>Unclear / Missing</dt>
+                      <dd className="font-mono font-medium text-[#A15C00]">{unresolvedCount}</dd>
+                    </div>
+                    <div className="flex justify-between">
+                      <dt>Contradictions</dt>
+                      <dd className="font-mono font-medium text-[#7A2CC0]">{analysis.contradictions.length}</dd>
+                    </div>
+                  </dl>
+                </div>
+              )}
+            </aside>
+          )}
+        </div>
+      </div>
+
+      <BriefAssist
+        context={{
+          tab,
+          projectTitle: analysis?.brief?.title || 'BriefReady Workspace',
+          mode,
+          selectedItem: analysis?.items.find((i) => i.id === selectedReqId) ?? null,
+          statusCounts: analysis?.status_counts ?? {},
+          totalItems: analysis?.items.length ?? 0,
+          evidenceCoveragePct: analysis?.evidence_coverage_pct ?? 0,
+          contradictions: analysis?.contradictions ?? [],
+          questionCount: analysis?.questions.length ?? 0,
+          highPriorityCount: (analysis?.questions ?? []).filter((q) => q.priority_label === 'High').length,
+          deliverablesCompleted: deliverables.filter((d) => d.checked).length,
+          deliverablesTotal: deliverables.length,
+          readinessLabel: readiness?.label ?? 'Pending analysis',
+          readinessDetail: readiness?.detail ?? 'Run an analysis to assess project readiness.',
+        }}
+        open={assistOpen}
+        onOpenChange={setAssistOpen}
+        pendingPrompt={assistPrompt}
+        onConsumePendingPrompt={() => setAssistPrompt(null)}
+        onNavigate={(targetTab) => selectTab(targetTab as WorkflowTab)}
+        onSelectEvidence={(id) => {
+          selectRequirement(id)
+          selectTab('requirements')
+        }}
+      />
+    </div>
+  )
+}

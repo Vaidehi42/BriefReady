@@ -9,51 +9,93 @@ Freelancers and small teams often receive incomplete, vague, or contradictory pr
 
 ## Solution
 BriefReady turns raw client requests into structured, evidence-verified project briefs:
-- **Deterministic & AI-Assisted Analysis:** Run 100% offline in the browser with zero credentials, or use the FastAPI + Gemini backend.
+- **Two analysis modes, one verifier:**
+  - *Offline mode:* deterministic extraction and verification in the browser, no API key.
+  - *AI-assisted mode:* on the server, Gemini extracts candidate requirements and the same deterministic engine verifies them.
 - **Evidence Verification Gate:** Every `Confirmed` requirement must be backed by an exact source quotation from the original request; unsupported or hedged claims are downgraded to `Unclear`.
 - **Fluorescent Evidence Highlighting:** Bidirectional navigation between requirements and exact source spans (`Confirmed`, `Unclear`, `Contradiction`).
 - **Prioritised Clarification Questions:** Ranked by `P = S + D + R` (Scope + Dependency + Rework risk) with **Technical | Client-friendly** wording modes and a client reply audit trail.
 - **Editable Project Brief & Deliverables Checklist:** Built from confirmed items only, with "To be confirmed" markers for open decisions.
 - **Report Studio & Client Communication Studio:** Generate selectable A4 PDFs, Markdown exports, and ready-to-send Gmail/WhatsApp drafts.
-- **BriefAssist:** Hybrid offline-first + AI-assisted product clarity assistant.
+- **BriefAssist:** Offline-first product clarity assistant, with a Gemini fallback in AI-assisted mode.
+
+## Architecture
+
+BriefReady is a full-stack **Next.js 16** application: the UI and the backend
+ship as one deployable app in `briefready-app/`.
+
+```text
+                 ┌──────────────────────── briefready-app ────────────────────────┐
+                 │                                                                │
+  Browser (UI)   │  app/  components/            React 19 + Tailwind v4 workspace │
+     │           │                                                                │
+     │  Offline Analysis: lib/engine/ runs in the browser (no network, no key)    │
+     │           │                                                                │
+     │  Smart Analysis ──▶  BACKEND  server/ + app/api/                           │
+     │           │     POST /api/analyze                                          │
+     │           │       1. server/extraction.ts  Gemini proposes requirements    │
+     │           │                                with verbatim quotes            │
+     │           │       2. Evidence Gate         quotes must exist in the        │
+     │           │                                request, or the item is         │
+     │           │                                downgraded to Unclear           │
+     │           │       3. rule checks           dates, vague words, hedges,     │
+     │           │                                either/or answers, gaps         │
+     │           │       4. scoring + brief       P = S + D + R, editable brief   │
+     │  ◀────────│──── verified AnalyzeResponse                                   │
+     │           │     POST /api/assist   BriefAssist chat (Gemini)               │
+     │           │     GET  /api/health   backend status and available modes      │
+                 └────────────────────────────────────────────────────────────────┘
+```
+
+**AI proposes. Verification checks. Humans decide.** Gemini never decides a
+status: the same deterministic Evidence Gate checks the output of both modes,
+and the API key stays on the server.
 
 ## Repository Structure
 ```text
 BriefReady/
-├── frontend/          # Next.js 16, React 19, TypeScript, Tailwind CSS v4 + in-browser engine (lib/engine/)
-├── backend/           # FastAPI Python backend, Evidence Gate & Gemini integration
-├── docs/              # Architecture documentation
-├── README.md
-└── .gitignore
+├── briefready-app/
+│   ├── server/            # BACKEND: analysis pipeline, Gemini client, engine loader
+│   │   ├── analysis.ts    #   Smart / Offline pipeline behind POST /api/analyze
+│   │   ├── extraction.ts  #   Gemini candidate extraction (prompt + output parsing)
+│   │   ├── gemini.ts      #   Gemini REST client (server-only API key)
+│   │   └── engine.ts      #   loads lib/engine on the server
+│   ├── app/api/           # BACKEND: HTTP endpoints (analyze, assist, health)
+│   ├── lib/engine/        # Rule engine + Evidence Gate + scoring (runs on server and in browser)
+│   ├── tests/             # Backend tests (node --test)
+│   ├── app/, components/  # FRONTEND: pages and workspace UI
+│   └── lib/               # Shared types, exports, demo storage
+├── docs/                  # Architecture documentation
+└── README.md
 ```
+
+## API
+
+| Method | Endpoint | Body | Returns |
+|---|---|---|---|
+| `POST` | `/api/analyze` | `{ "text": "...", "mode": "ai" \| "deterministic" }` | Verified `AnalyzeResponse` (items, contradictions, questions, brief) |
+| `POST` | `/api/assist` | `{ "question": "...", "context": {...} }` | `{ "answer": "...", "mode": "ai" }` |
+| `GET` | `/api/health` | | `{ "status": "ok", "modes": { "deterministic": true, "ai": true } }` |
 
 ## Prerequisites
 - **Node.js** 20+ and **npm**
-- **Python** 3.10+
 
 ## Local Development
 
-### 1. Backend (FastAPI on port 8000)
 ```powershell
-cd backend
-pip install -r requirements.txt
-# Optional: copy .env.example to .env and add GEMINI_API_KEY for AI-Assisted mode
-python -m uvicorn main:app --host 127.0.0.1 --port 8000 --reload
-```
-
-### 2. Frontend (Next.js on port 3000)
-```powershell
-cd frontend
+cd briefready-app
 npm install
+# Optional: copy .env.example to .env.local and add GEMINI_API_KEY to enable Smart Analysis
 npm run dev
 ```
 
 Open `http://localhost:3000` (Landing) or `http://localhost:3000/workspace` (Workspace).
+Check the backend at `http://localhost:3000/api/health`.
 
 ## Testing
-- **Backend fixture tests:** `python backend/test_fixtures.py` (21/21 fixtures)
-- **Frontend TypeScript check:** `cd frontend && npx tsc --noEmit`
+- **Backend tests (engine + Evidence Gate):** `cd briefready-app && npm test`
+- **TypeScript check:** `cd briefready-app && npx tsc --noEmit`
 
 ## Current Implementation Status & Limitations
-- **Working:** Deterministic in-browser analysis, FastAPI `/sample`, `/analyze`, `/assist`, `/healthz`, Evidence Explorer, Verification Gate, Clarification Questions, Editable Brief, Deliverables Checklist, Scope Changes, A4 PDF Export, Client Communication Studio, BriefAssist, and Demo My Projects / Profile UI.
+- **Working:** Offline in-browser analysis, server-side Smart Analysis via `/api/analyze` (Gemini + Evidence Gate), `/api/assist` chat, `/api/health`, Evidence Explorer, Verification Gate, Clarification Questions, Editable Brief, Deliverables Checklist, Scope Changes, A4 PDF Export, Client Communication Studio, BriefAssist, and Demo My Projects / Profile UI.
 - **Demo / Pending:** Authentication (`/login`, `/register`) and multi-user project persistence use a client-side demo session adapter; production database and OAuth are not yet connected.
