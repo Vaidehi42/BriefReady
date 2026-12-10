@@ -1,0 +1,162 @@
+'use client'
+
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Search } from 'lucide-react'
+import { StatusBadge } from '@/components/brand/status-badge'
+import { normalizeStatus, type RequirementItem } from '@/lib/api'
+import { STATUS_META, STATUS_ORDER, type Status } from '@/lib/status'
+import { cn } from '@/lib/utils'
+
+export function RequirementReview({
+  items,
+  selectedId,
+  onSelect,
+}: {
+  items: RequirementItem[]
+  selectedId: string | null
+  onSelect: (id: string) => void
+}) {
+  const [query, setQuery] = useState('')
+  const [statusFilter, setStatusFilter] = useState<Status | 'all'>('all')
+  const [categoryFilter, setCategoryFilter] = useState<string>('all')
+  const tableRef = useRef<HTMLTableSectionElement>(null)
+
+  useEffect(() => {
+    if (!selectedId) return
+    requestAnimationFrame(() => {
+      tableRef.current
+        ?.querySelector(`[data-req-row="${selectedId}"]`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    })
+  }, [selectedId])
+
+  const categories = useMemo(
+    () => Array.from(new Set(items.map((i) => i.category))).sort(),
+    [items],
+  )
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return items.filter((item) => {
+      if (statusFilter !== 'all' && normalizeStatus(item.status) !== statusFilter) return false
+      if (categoryFilter !== 'all' && item.category !== categoryFilter) return false
+      if (q) {
+        const hay = `${item.text} ${item.source_quote ?? ''} ${item.reason ?? ''} ${item.category}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
+    })
+  }, [items, query, statusFilter, categoryFilter])
+
+  return (
+    <div className="flex flex-col gap-3">
+      {/* Toolbar: Search + Status + Category */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="relative min-w-[220px] flex-1 max-w-sm">
+          <Search className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-[#64748B]" aria-hidden="true" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search requirements or quotes..."
+            aria-label="Search requirements"
+            className="h-8 w-full rounded-md border border-[#E2E8F0] bg-white pl-8 pr-3 text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#1D4ED8] focus:outline-none"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-md border border-[#E2E8F0] bg-white p-0.5" role="group" aria-label="Filter by status">
+            <button
+              type="button"
+              onClick={() => setStatusFilter('all')}
+              className={cn(
+                'rounded px-2 py-1 text-[11px] font-medium transition-colors',
+                statusFilter === 'all' ? 'bg-[#0B1F3A] text-white' : 'text-[#64748B] hover:text-[#0F172A]',
+              )}
+            >
+              All ({items.length})
+            </button>
+            {STATUS_ORDER.map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => setStatusFilter(s)}
+                className={cn(
+                  'rounded px-2 py-1 text-[11px] font-medium transition-colors',
+                  statusFilter === s ? 'bg-[#0B1F3A] text-white' : 'text-[#64748B] hover:text-[#0F172A]',
+                )}
+              >
+                {STATUS_META[s].label}
+              </button>
+            ))}
+          </div>
+
+          <select
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            aria-label="Filter by category"
+            className="h-8 rounded-md border border-[#E2E8F0] bg-white px-2 text-[11px] font-medium text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none"
+          >
+            <option value="all">All categories</option>
+            {categories.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* Compact Data Table */}
+      <div className="overflow-hidden rounded-lg border border-[#E2E8F0] bg-white">
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-medium text-[#64748B]">
+                <th className="w-14 px-3 py-2">ID</th>
+                <th className="px-3 py-2">Requirement</th>
+                <th className="w-36 px-3 py-2">Category</th>
+                <th className="w-28 px-3 py-2">Status</th>
+                <th className="hidden px-3 py-2 md:table-cell">Evidence / Reason</th>
+              </tr>
+            </thead>
+            <tbody ref={tableRef} className="divide-y divide-[#E2E8F0]">
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-4 py-10 text-center text-xs text-[#64748B]">
+                    No requirements match the current filters.
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((item) => {
+                  const active = item.id === selectedId
+                  return (
+                    <tr
+                      key={item.id}
+                      data-req-row={item.id}
+                      onClick={() => onSelect(item.id)}
+                      className={cn(
+                        'cursor-pointer transition-colors',
+                        active ? 'bg-[#DBEAFE]/45' : 'hover:bg-[#F8FAFC]',
+                      )}
+                    >
+                      <td className="px-3 py-2.5 font-mono text-[11px] text-[#64748B]">{item.id}</td>
+                      <td className="px-3 py-2.5 font-medium text-[#0F172A]">{item.text}</td>
+                      <td className="px-3 py-2.5 text-[#64748B]">{item.category}</td>
+                      <td className="px-3 py-2.5">
+                        <StatusBadge status={normalizeStatus(item.status)} />
+                      </td>
+                      <td className="hidden max-w-xs truncate px-3 py-2.5 text-[#64748B] md:table-cell">
+                        {item.source_quote ? `“${item.source_quote}”` : item.reason || '—'}
+                      </td>
+                    </tr>
+                  )
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,435 @@
+'use client'
+
+import { useMemo, useState } from 'react'
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  GitCompareArrows,
+  ListChecks,
+  MessageSquareText,
+  Pencil,
+  ShieldCheck,
+} from 'lucide-react'
+import { normalizeStatus, type AnalyzeResponse } from '@/lib/api'
+import type { ClarificationLogEntry, DeliverableEntry } from '@/lib/export'
+import type { ProjectMetadata } from '@/lib/project-meta'
+import { STATUS_META, STATUS_ORDER, type Status } from '@/lib/status'
+import { cn } from '@/lib/utils'
+import { Donut } from './donut'
+import { Panel, ToolbarButton } from './panel'
+import type { WorkflowTab } from './workspace-shell'
+
+export function Overview({
+  analysis,
+  projectMeta,
+  onUpdateMeta,
+  deliverables,
+  clarificationLog,
+  onNavigate,
+}: {
+  analysis: AnalyzeResponse
+  projectMeta: ProjectMetadata
+  onUpdateMeta: (name: string, description: string) => void
+  deliverables: DeliverableEntry[]
+  clarificationLog: ClarificationLogEntry[]
+  onNavigate: (tab: WorkflowTab) => void
+}) {
+  const [hoveredStatus, setHoveredStatus] = useState<Status | null>(null)
+  const [editingMeta, setEditingMeta] = useState(false)
+  const [draftName, setDraftName] = useState(projectMeta.name)
+  const [draftDesc, setDraftDesc] = useState(projectMeta.description)
+
+  const total = analysis.items.length
+  const counts = useMemo(
+    () =>
+      STATUS_ORDER.map((s) => ({
+        s,
+        n:
+          analysis.status_counts[STATUS_META[s].label] ??
+          analysis.items.filter((r) => normalizeStatus(r.status) === s).length,
+      })),
+    [analysis],
+  )
+
+  const confirmedCount = counts.find((c) => c.s === 'confirmed')?.n ?? 0
+  const verifiedConfirmedCount = analysis.items.filter(
+    (i) => i.status === 'Confirmed' && !!i.source_quote,
+  ).length
+  const coverageDisplay =
+    confirmedCount > 0 ? `${Math.round(analysis.evidence_coverage_pct ?? 0)}%` : 'N/A'
+
+  const highQuestions = analysis.questions.filter((q) => q.priority_label === 'High')
+  const mediumQuestions = analysis.questions.filter((q) => q.priority_label === 'Medium')
+  const lowQuestions = analysis.questions.filter((q) => q.priority_label === 'Low')
+  const answeredCount = clarificationLog.length
+  const unansweredCount = Math.max(analysis.questions.length - answeredCount, 0)
+
+  const completedDeliverables = deliverables.filter((d) => d.checked).length
+  const pendingDeliverables = deliverables.length - completedDeliverables
+  const deliverablesPct =
+    deliverables.length > 0 ? Math.round((completedDeliverables / deliverables.length) * 100) : 0
+
+  const categoryCounts = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const item of analysis.items) {
+      map.set(item.category, (map.get(item.category) ?? 0) + 1)
+    }
+    return Array.from(map.entries()).sort((a, b) => b[1] - a[1])
+  }, [analysis.items])
+
+  const unresolvedCount =
+    (counts.find((c) => c.s === 'unclear')?.n ?? 0) +
+    (counts.find((c) => c.s === 'missing')?.n ?? 0)
+
+  return (
+    <div className="flex flex-col gap-5">
+      {/* Project Header */}
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+          <div className="flex max-w-2xl flex-col gap-1">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-[#64748B]">
+              Analysis summary · {projectMeta.createdAt}
+            </p>
+            <h2 className="text-2xl font-semibold tracking-tight text-[#0B1F3A] md:text-[28px]">
+              {projectMeta.name}
+            </h2>
+            <p className="text-sm leading-relaxed text-[#64748B]">
+              {projectMeta.description}. {total} requirements were extracted and checked against exact wording.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <ToolbarButton
+              onClick={() => {
+                setDraftName(projectMeta.name)
+                setDraftDesc(projectMeta.description)
+                setEditingMeta((e) => !e)
+              }}
+            >
+              <Pencil className="size-3.5" aria-hidden="true" />
+              Edit details
+            </ToolbarButton>
+            <ToolbarButton variant="primary" onClick={() => onNavigate('evidence')}>
+              Open Evidence Explorer
+              <ArrowRight className="size-3.5" aria-hidden="true" />
+            </ToolbarButton>
+          </div>
+        </div>
+
+        {editingMeta && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!draftName.trim()) return
+              onUpdateMeta(draftName.trim(), draftDesc.trim())
+              setEditingMeta(false)
+            }}
+            className="grid gap-3 border-t border-[#E2E8F0] pt-3 sm:grid-cols-2"
+          >
+            <div className="flex flex-col gap-1">
+              <label htmlFor="edit-proj-name" className="text-[11px] font-medium text-[#64748B]">
+                Project name
+              </label>
+              <input
+                id="edit-proj-name"
+                type="text"
+                value={draftName}
+                onChange={(e) => setDraftName(e.target.value)}
+                className="h-8 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-xs text-[#0F172A] focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label htmlFor="edit-proj-desc" className="text-[11px] font-medium text-[#64748B]">
+                Short description
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="edit-proj-desc"
+                  type="text"
+                  value={draftDesc}
+                  onChange={(e) => setDraftDesc(e.target.value)}
+                  className="h-8 flex-1 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-xs text-[#0F172A] focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="h-8 rounded-md bg-[#1D4ED8] px-3 text-xs font-medium text-white hover:bg-[#1E40AF]"
+                >
+                  Save
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
+      </section>
+
+      {/* Row 1: Requirement Distribution Donut + Evidence Verification Panel */}
+      <div className="grid gap-5 lg:grid-cols-12">
+        <Panel title="Requirement distribution" meta={`${total} total`} className="lg:col-span-7">
+          <div className="flex flex-col items-center gap-6 p-5 sm:flex-row sm:items-center sm:gap-8">
+            <div className="relative">
+              <Donut
+                label={hoveredStatus ? STATUS_META[hoveredStatus].label : 'requirements'}
+                value={hoveredStatus ? (counts.find((c) => c.s === hoveredStatus)?.n ?? 0) : total}
+                segments={counts.map(({ s, n }) => ({
+                  key: s,
+                  value: n,
+                  className: STATUS_META[s].stroke,
+                  name: STATUS_META[s].label,
+                }))}
+              />
+            </div>
+
+            <div className="w-full space-y-2">
+              {counts.map(({ s, n }) => {
+                const pct = total > 0 ? Math.round((n / total) * 100) : 0
+                return (
+                  <button
+                    key={s}
+                    type="button"
+                    onMouseEnter={() => setHoveredStatus(s)}
+                    onMouseLeave={() => setHoveredStatus(null)}
+                    onClick={() => onNavigate('requirements')}
+                    className="flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-[#F8FAFC]"
+                  >
+                    <span className={cn('size-2.5 shrink-0 rounded-[2px]', STATUS_META[s].dot)} aria-hidden="true" />
+                    <span className="w-24 font-medium text-[#0F172A]">{STATUS_META[s].label}</span>
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#F1F5F9]">
+                      <div className={cn('h-full rounded-full', STATUS_META[s].bar)} style={{ width: `${pct}%` }} />
+                    </div>
+                    <span className="w-16 text-right font-mono text-[11px] tabular-nums text-[#64748B]">
+                      {n} ({pct}%)
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </Panel>
+
+        <Panel title="Evidence verification" meta={coverageDisplay} className="lg:col-span-5">
+          <div className="flex h-full flex-col justify-between gap-4 p-5">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-2 text-xs font-medium text-[#0F172A]">
+                  <ShieldCheck className="size-4 text-[#1F8A4C]" aria-hidden="true" />
+                  Source quotation traceability
+                </span>
+                <span className="font-mono text-sm font-semibold text-[#0B1F3A]">{coverageDisplay}</span>
+              </div>
+
+              <div className="h-2 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
+                <div
+                  className="h-full rounded-full bg-[#1F8A4C] transition-all"
+                  style={{ width: confirmedCount > 0 ? `${Math.round(analysis.evidence_coverage_pct ?? 0)}%` : '0%' }}
+                />
+              </div>
+
+              <p className="text-xs text-[#64748B]">
+                <strong className="font-mono text-[#0F172A]">
+                  {verifiedConfirmedCount}/{confirmedCount}
+                </strong>{' '}
+                confirmed items carry a verified exact quote. Measures quotation traceability, not semantic accuracy.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('verification')}
+              className="inline-flex w-fit items-center gap-1.5 text-xs font-medium text-[#1D4ED8] hover:underline"
+            >
+              Inspect Verification Gate
+              <ArrowRight className="size-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        </Panel>
+      </div>
+
+      {/* Row 2: Clarification Priority Analytics + Deliverables Progress */}
+      <div className="grid gap-5 lg:grid-cols-12">
+        <Panel title="Clarification questions" meta={`${analysis.questions.length} total`} className="lg:col-span-6">
+          <div className="flex flex-col gap-4 p-5">
+            <div className="flex flex-wrap gap-4 text-xs text-[#64748B]">
+              <span>
+                Unanswered: <strong className="font-mono text-[#0F172A]">{unansweredCount}</strong>
+              </span>
+              <span>
+                Answered: <strong className="font-mono text-[#1F8A4C]">{answeredCount}</strong>
+              </span>
+            </div>
+
+            <div className="space-y-2.5 text-xs">
+              {[
+                { label: 'High priority (8–9)', count: highQuestions.length, color: 'bg-[#B4233A]' },
+                { label: 'Medium priority (6–7)', count: mediumQuestions.length, color: 'bg-[#A15C00]' },
+                { label: 'Low priority (3–5)', count: lowQuestions.length, color: 'bg-[#64748B]' },
+              ].map((row) => {
+                const pct =
+                  analysis.questions.length > 0
+                    ? Math.round((row.count / analysis.questions.length) * 100)
+                    : 0
+                return (
+                  <div key={row.label} className="flex items-center gap-3">
+                    <span className="w-40 text-[#0F172A]">{row.label}</span>
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#F1F5F9]">
+                      <div className={cn('h-full rounded-full', row.color)} style={{ width: `${pct}%` }} />
+                    </div>
+                    <span className="w-8 text-right font-mono text-[11px] text-[#64748B]">{row.count}</span>
+                  </div>
+                )
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('questions')}
+              className="inline-flex w-fit items-center gap-1.5 text-xs font-medium text-[#1D4ED8] hover:underline"
+            >
+              Open Clarification Questions
+              <ArrowRight className="size-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        </Panel>
+
+        <Panel title="Deliverables progress" meta={`${deliverablesPct}% complete`} className="lg:col-span-6">
+          <div className="flex h-full flex-col justify-between gap-4 p-5">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between text-xs">
+                <span className="inline-flex items-center gap-2 font-medium text-[#0F172A]">
+                  <ListChecks className="size-4 text-[#1D4ED8]" aria-hidden="true" />
+                  Checklist completion
+                </span>
+                <span className="font-mono text-[#0B1F3A]">
+                  {completedDeliverables}/{deliverables.length} done ({pendingDeliverables} pending)
+                </span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
+                <div className="h-full rounded-full bg-[#1D4ED8] transition-all" style={{ width: `${deliverablesPct}%` }} />
+              </div>
+              <p className="text-xs text-[#64748B]">
+                Tracks confirmed deliverables and manually added tasks separately from requirement confirmation.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('deliverables')}
+              className="inline-flex w-fit items-center gap-1.5 text-xs font-medium text-[#1D4ED8] hover:underline"
+            >
+              Open Checklist
+              <ArrowRight className="size-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        </Panel>
+      </div>
+
+      {/* Row 3: High-Priority Decisions + Contradictions */}
+      <div className="grid gap-5 lg:grid-cols-12">
+        <Panel title="High-priority decisions" meta={`${highQuestions.length} blocking`} className="lg:col-span-7">
+          <div className="p-5">
+            {highQuestions.length === 0 ? (
+              <p className="flex items-center gap-2 text-xs text-[#1F8A4C]">
+                <CheckCircle2 className="size-4" aria-hidden="true" />
+                No high-priority blockers detected.
+              </p>
+            ) : (
+              <ul className="divide-y divide-[#E2E8F0] text-xs">
+                {highQuestions.slice(0, 3).map((q) => (
+                  <li key={q.id} className="flex items-start justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+                    <div className="space-y-1">
+                      <p className="font-medium text-[#0F172A]">{q.question}</p>
+                      <p className="font-mono text-[10px] text-[#64748B]">
+                        Priority {q.priority_score}/9 {q.linked_item_id ? `· ${q.linked_item_id}` : ''}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('questions')}
+                      className="shrink-0 text-[11px] font-medium text-[#1D4ED8] hover:underline"
+                    >
+                      Answer
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </Panel>
+
+        <Panel title="Contradictions" meta={`${analysis.contradictions.length} detected`} className="lg:col-span-5">
+          <div className="p-5">
+            {analysis.contradictions.length === 0 ? (
+              <p className="flex items-center gap-2 text-xs text-[#1F8A4C]">
+                <CheckCircle2 className="size-4" aria-hidden="true" />
+                No conflicting statements detected.
+              </p>
+            ) : (
+              <ul className="divide-y divide-[#E2E8F0] text-xs">
+                {analysis.contradictions.slice(0, 3).map((c) => (
+                  <li key={c.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+                    <span className="inline-flex items-center gap-2 font-medium text-[#0F172A]">
+                      <GitCompareArrows className="size-3.5 text-[#7A2CC0]" aria-hidden="true" />
+                      {c.topic}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('requirements')}
+                      className="text-[11px] font-medium text-[#1D4ED8] hover:underline"
+                    >
+                      Inspect
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </Panel>
+      </div>
+
+      {/* Bottom: Category Breakdown + Recommended Next Step */}
+      <div className="grid gap-5 lg:grid-cols-12">
+        {categoryCounts.length > 0 && (
+          <Panel title="Requirements by category" meta={`${categoryCounts.length} categories`} className="lg:col-span-6">
+            <div className="space-y-2 p-5 text-xs">
+              {categoryCounts.map(([cat, count]) => {
+                const pct = total > 0 ? Math.round((count / total) * 100) : 0
+                return (
+                  <div key={cat} className="flex items-center gap-3">
+                    <span className="w-36 truncate text-[#0F172A]">{cat}</span>
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#F1F5F9]">
+                      <div className="h-full rounded-full bg-[#0B1F3A]" style={{ width: `${pct}%` }} />
+                    </div>
+                    <span className="w-8 text-right font-mono text-[11px] text-[#64748B]">{count}</span>
+                  </div>
+                )
+              })}
+            </div>
+          </Panel>
+        )}
+
+        <Panel
+          title="Recommended next step"
+          className={categoryCounts.length > 0 ? 'lg:col-span-6' : 'lg:col-span-12'}
+        >
+          <div className="flex flex-col justify-between gap-4 p-5">
+            <p className="text-sm leading-relaxed text-[#64748B]">
+              {analysis.contradictions.length > 0
+                ? `Resolve ${analysis.contradictions.length} contradiction(s) and ${unresolvedCount} unclear/missing items before estimating.`
+                : unresolvedCount > 0
+                  ? `Review ${unresolvedCount} unresolved requirement(s) and send ${highQuestions.length} high-priority question(s) to the client.`
+                  : 'All requirements are confirmed. Review the Project Brief and Deliverables Checklist before exporting.'}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <ToolbarButton variant="primary" onClick={() => onNavigate('requirements')}>
+                Open Requirement Review
+              </ToolbarButton>
+              <ToolbarButton onClick={() => onNavigate('questions')}>
+                <MessageSquareText className="size-3.5" aria-hidden="true" />
+                Prepare Questions ({analysis.questions.length})
+              </ToolbarButton>
+            </div>
+          </div>
+        </Panel>
+      </div>
+    </div>
+  )
+}

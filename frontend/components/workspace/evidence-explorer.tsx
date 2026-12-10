@@ -1,0 +1,225 @@
+'use client'
+
+import { useMemo, useRef, useState } from 'react'
+import { FileText, ListTree, Quote } from 'lucide-react'
+import { StatusBadge } from '@/components/brand/status-badge'
+import { normalizeStatus, type RequirementItem } from '@/lib/api'
+import { segmentSource } from '@/lib/highlight'
+import { STATUS_META, STATUS_ORDER, type Status } from '@/lib/status'
+import { cn } from '@/lib/utils'
+
+const HIGHLIGHT: Record<Status, { idle: string; active: string }> = {
+  confirmed: { idle: 'marker-confirmed', active: 'marker-confirmed marker-selected' },
+  unclear: { idle: 'marker-unclear', active: 'marker-unclear marker-selected' },
+  missing: { idle: 'marker-contradiction', active: 'marker-contradiction marker-selected' },
+  suggested: { idle: 'marker-unclear', active: 'marker-unclear marker-selected' },
+}
+
+export function EvidenceExplorer({
+  originalText,
+  items,
+}: {
+  originalText: string
+  items: RequirementItem[]
+}) {
+  const [selectedId, setSelectedId] = useState<string>(items[0]?.id ?? '')
+  const [filter, setFilter] = useState<Status | 'all'>('all')
+  const [mobilePane, setMobilePane] = useState<'source' | 'requirements'>('requirements')
+  const sourceRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLUListElement>(null)
+
+  const byId = useMemo(() => Object.fromEntries(items.map((r) => [r.id, r])), [items])
+
+  const segments = useMemo(
+    () =>
+      segmentSource(
+        originalText,
+        items
+          .filter((r) => r.source_quote)
+          .map((r) => ({
+            quote: r.source_quote as string,
+            refId: r.id,
+            start: r.char_start,
+            end: r.char_end,
+          })),
+      ),
+    [originalText, items],
+  )
+
+  const visible = items.filter((r) => filter === 'all' || normalizeStatus(r.status) === filter)
+  const effectiveSelectedId = byId[selectedId] ? selectedId : (visible[0]?.id ?? items[0]?.id ?? '')
+
+  const selectFromList = (id: string) => {
+    setSelectedId(id)
+    requestAnimationFrame(() =>
+      sourceRef.current?.querySelector(`[data-ref="${id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
+    )
+  }
+
+  const selectFromSource = (id: string) => {
+    setFilter('all')
+    setSelectedId(id)
+    requestAnimationFrame(() =>
+      listRef.current?.querySelector(`[data-req="${id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }),
+    )
+  }
+
+  if (items.length === 0 && !originalText) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-border bg-card px-6 py-14 text-center shadow-hairline">
+        <FileText className="size-6 text-muted-foreground" aria-hidden="true" />
+        <p className="text-sm font-medium text-navy">No evidence to explore</p>
+        <p className="max-w-md text-xs text-muted-foreground">
+          Paste a client request or load the sample demo to inspect extracted requirements and evidence.
+        </p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div role="tablist" aria-label="Evidence panes" className="grid grid-cols-2 rounded-md border border-border bg-card p-0.5 lg:hidden">
+        {(
+          [
+            ['requirements', 'Requirements', ListTree],
+            ['source', 'Original text', FileText],
+          ] as const
+        ).map(([id, label, Icon]) => (
+          <button
+            key={id}
+            role="tab"
+            aria-selected={mobilePane === id}
+            onClick={() => setMobilePane(id)}
+            className={cn(
+              'flex h-9 items-center justify-center gap-1.5 rounded-[5px] text-[13px] font-medium transition-colors',
+              mobilePane === id ? 'bg-navy text-primary-foreground' : 'text-muted-foreground',
+            )}
+          >
+            <Icon className="size-3.5" aria-hidden="true" />
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div className="grid overflow-hidden rounded-lg border border-border bg-card shadow-hairline lg:h-[calc(100svh-14rem)] lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
+        <section
+          aria-labelledby="source-heading"
+          className={cn('min-h-0 flex-col border-border lg:flex lg:border-r', mobilePane === 'source' ? 'flex' : 'hidden')}
+        >
+          <header className="flex items-center justify-between border-b border-border px-5 py-2.5">
+            <h2 id="source-heading" className="text-[13px] font-semibold text-navy">
+              Original client request
+            </h2>
+            <span className="font-mono text-[11px] text-muted-foreground">{originalText.length} chars</span>
+          </header>
+          <div ref={sourceRef} className="max-h-[70svh] min-h-0 flex-1 overflow-y-auto bg-background/60 lg:max-h-none">
+            <div className="mx-auto max-w-[62ch] px-5 py-7 md:px-8">
+              <p className="whitespace-pre-wrap text-[15px] leading-8 text-foreground/75">
+                {segments.map((seg, i) => {
+                  if (!seg.refId) return <span key={i}>{seg.text}</span>
+                  const req = byId[seg.refId]
+                  if (!req) return <span key={i}>{seg.text}</span>
+                  const norm = normalizeStatus(req.status)
+                  const isSelected = seg.refId === effectiveSelectedId
+                  return (
+                    <button
+                      key={`${seg.refId}-${i}`}
+                      type="button"
+                      data-ref={seg.refId}
+                      onClick={() => selectFromSource(seg.refId!)}
+                      className={cn(
+                        'inline text-left',
+                        isSelected ? HIGHLIGHT[norm].active : HIGHLIGHT[norm].idle,
+                      )}
+                    >
+                      {seg.text}
+                    </button>
+                  )
+                })}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section
+          aria-labelledby="reqs-heading"
+          className={cn('min-h-0 flex-col lg:flex', mobilePane === 'requirements' ? 'flex' : 'hidden')}
+        >
+          <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-2.5">
+            <h2 id="reqs-heading" className="text-[13px] font-semibold text-navy">
+              Extracted requirements ({visible.length})
+            </h2>
+            <div className="flex flex-wrap gap-1" role="group" aria-label="Filter by status">
+              <button
+                type="button"
+                onClick={() => setFilter('all')}
+                className={cn(
+                  'rounded px-2 py-0.5 text-[11px] font-medium transition-colors',
+                  filter === 'all' ? 'bg-navy text-primary-foreground' : 'text-muted-foreground hover:bg-ice',
+                )}
+              >
+                All
+              </button>
+              {STATUS_ORDER.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => setFilter(s)}
+                  className={cn(
+                    'rounded px-2 py-0.5 text-[11px] font-medium transition-colors',
+                    filter === s ? 'bg-navy text-primary-foreground' : 'text-muted-foreground hover:bg-ice',
+                  )}
+                >
+                  {STATUS_META[s].label}
+                </button>
+              ))}
+            </div>
+          </header>
+
+          <ul ref={listRef} className="max-h-[70svh] min-h-0 flex-1 divide-y divide-border overflow-y-auto lg:max-h-none">
+            {visible.length === 0 ? (
+              <li className="px-5 py-10 text-center text-xs text-muted-foreground">
+                No requirements match this filter.
+              </li>
+            ) : (
+              visible.map((req) => {
+                const norm = normalizeStatus(req.status)
+                const active = req.id === effectiveSelectedId
+                return (
+                  <li key={req.id} data-req={req.id}>
+                    <button
+                      type="button"
+                      onClick={() => selectFromList(req.id)}
+                      className={cn(
+                        'flex w-full flex-col gap-2 px-5 py-4 text-left transition-colors',
+                        active ? 'bg-ice/70' : 'hover:bg-background/60',
+                      )}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-[11px] text-muted-foreground">{req.id}</span>
+                          <span className="rounded bg-background px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                            {req.category}
+                          </span>
+                        </div>
+                        <StatusBadge status={norm} />
+                      </div>
+                      <p className="text-sm font-medium text-navy">{req.text}</p>
+                      {req.source_quote && (
+                        <p className="flex items-start gap-1.5 rounded border border-border bg-background/70 px-2.5 py-1.5 text-xs italic text-muted-foreground">
+                          <Quote className="mt-0.5 size-3 shrink-0 text-primary/60" aria-hidden="true" />
+                          <span>&ldquo;{req.source_quote}&rdquo;</span>
+                        </p>
+                      )}
+                      {req.reason && <p className="text-xs leading-relaxed text-muted-foreground">{req.reason}</p>}
+                    </button>
+                  </li>
+                )
+              })
+            )}
+          </ul>
+        </section>
+      </div>
+    </div>
+  )
+}

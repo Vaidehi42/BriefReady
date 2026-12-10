@@ -1,0 +1,21 @@
+# Secrets & Environment Files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Dependencies & Build Outputs
+node_modules/
+.next/
+out/
+dist/
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/

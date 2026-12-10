@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BriefReady · engine tests</title>
+<style>
+  body{font:15px/1.5 system-ui,sans-serif;max-width:900px;margin:24px auto;padding:0 16px;color:#1c2430}
+  h1{font-size:22px} .sum{padding:12px 16px;border-radius:8px;background:#eef6ee;border:1px solid #b9d9bb;margin:12px 0}
+  .sum.bad{background:#fdeeee;border-color:#e8b4b4}
+  .t{padding:6px 10px;border-left:4px solid #3a8f4a;margin:4px 0;background:#fafafa}
+  .t.fail{border-color:#c0392b;background:#fff4f2} .err{color:#a12;font-family:monospace;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<h1>BriefReady engine tests</h1>
+<p>Runs the real pipeline in your browser. Fixed "today" = 2026-12-09. No network.</p>
+<div id="out"></div>
+<script src="../js/engine/util.js"></script>
+<script src="../js/engine/dates.js"></script>
+<script src="../js/engine/vocab.js"></script>
+<script src="../js/engine/extractor.js"></script>
+<script src="../js/engine/checks.js"></script>
+<script src="../js/engine/gate.js"></script>
+<script src="../js/engine/scoring.js"></script>
+<script src="../js/engine/brief.js"></script>
+<script src="../js/engine/pipeline.js"></script>
+<script src="../js/engine/sample.js"></script>
+<script src="fixtures.js"></script>
+<script>
+  const { results, summary } = BR_TESTS.run();
+  const out = document.getElementById('out');
+  const esc = BR.util.esc;
+  out.innerHTML = '<div class="sum ' + (summary.passed === summary.total ? '' : 'bad') + '" id="summary">Fixtures passed: <b>' + summary.passed + '/' + summary.total + '</b> &middot; Confirmed items with a verified quote: ' + summary.verifiedTotal + '/' + summary.confirmedTotal + ' &middot; Unsupported-confirmation rate: ' + summary.unsupportedRate + '%</div>' +
+    results.map((r) => '<div class="t ' + (r.ok ? '' : 'fail') + '">' + (r.ok ? 'PASS' : 'FAIL') + ' &middot; ' + esc(r.name) + (r.err ? '<div class="err">' + esc(r.err) + '</div>' : '') + '</div>').join('');
+  console.log('SUMMARY ' + JSON.stringify(summary));
+  results.filter((r) => !r.ok).forEach((r) => console.log('FAIL: ' + r.name + ' -> ' + r.err));
+</script>
+</body>
+</html>

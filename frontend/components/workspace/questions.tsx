@@ -1,0 +1,345 @@
+'use client'
+
+import { useState } from 'react'
+import { Check, Copy, MessageSquarePlus, MessageSquareText, Plus } from 'lucide-react'
+import type { ClarificationQuestion } from '@/lib/api'
+import type { ClarificationLogEntry } from '@/lib/export'
+import { cn } from '@/lib/utils'
+import { ToolbarButton } from './panel'
+
+export type QuestionWordingMode = 'technical' | 'client'
+type PriorityBucket = 'P1' | 'P2' | 'P3'
+
+const PRIORITY: Record<PriorityBucket, { label: string; text: string; bar: string }> = {
+  P1: { label: 'High priority (8–9) — ask before estimating', text: 'text-missing', bar: 'bg-missing' },
+  P2: { label: 'Medium priority (6–7) — needed before design', text: 'text-unclear', bar: 'bg-unclear' },
+  P3: { label: 'Low priority (3–5) — nice to clarify', text: 'text-muted-foreground', bar: 'bg-muted-foreground/40' },
+}
+
+function toPriorityBucket(label: string): PriorityBucket {
+  if (label === 'High') return 'P1'
+  if (label === 'Medium') return 'P2'
+  return 'P3'
+}
+
+export function toTechnicalWording(clientQuestion: string): string {
+  const q = clientQuestion.trim()
+  if (/payment/i.test(q)) return 'Specify the required payment gateway integration, supported currencies, and merchant account status.'
+  if (/platform|tech stack|wordpress|shopify/i.test(q)) return 'Confirm target platform/CMS or custom tech stack constraints.'
+  if (/hosting|domain/i.test(q)) return 'Clarify hosting provider, domain ownership, and provisioning responsibility.'
+  if (/page/i.test(q)) return 'Define exact page count, sitemap, and required templates.'
+  if (/content|text|images|logo/i.test(q)) return 'Confirm content, copywriting, and media asset ownership and delivery timeline.'
+  if (/date|deadline|milestone|live by/i.test(q)) return 'Confirm hard launch date, intermediate milestones, and dependency start triggers.'
+  if (/budget|cost|price/i.test(q)) return 'Confirm approved budget ceiling, currency, and fixed vs. flexible scope.'
+  if (/user|audience|role|log in/i.test(q)) return 'Specify target user personas, authentication method, and role-based permissions.'
+  if (/revision/i.test(q)) return 'Define included revision rounds and change-request process.'
+  if (/support|maintenance/i.test(q)) return 'Specify post-launch SLA, maintenance scope, and support duration.'
+  if (/accessibility|wcag|privacy|cookie/i.test(q)) return 'Confirm WCAG accessibility level and privacy/cookie compliance requirements.'
+  return `Clarify technical/scope specification: ${q.replace(/\?$/, '')}.`
+}
+
+const VAGUE_REPLY_RE = /\b(maybe|not sure|tbd|later|we'll see|don't know|idk|whatever|up to you)\b/i
+
+export function Questions({
+  questions,
+  selectedIds,
+  onToggleSelect,
+  onUpdateQuestion,
+  onAddQuestion,
+  clarificationLog,
+  onRecordClarification,
+}: {
+  questions: ClarificationQuestion[]
+  selectedIds: Record<string, boolean>
+  onToggleSelect: (id: string) => void
+  onUpdateQuestion: (id: string, text: string) => void
+  onAddQuestion: (text: string) => void
+  clarificationLog: ClarificationLogEntry[]
+  onRecordClarification: (entry: ClarificationLogEntry) => void
+}) {
+  const [wordingMode, setWordingMode] = useState<QuestionWordingMode>('technical')
+  const [priorityFilter, setPriorityFilter] = useState<'all' | PriorityBucket>('all')
+  const [copied, setCopied] = useState<string | null>(null)
+  const [newQ, setNewQ] = useState('')
+  const [replyOpenId, setReplyOpenId] = useState<string | null>(null)
+  const [replyDraft, setReplyDraft] = useState('')
+  const [replyError, setReplyError] = useState<string | null>(null)
+
+  const getDisplayText = (q: ClarificationQuestion) =>
+    wordingMode === 'technical' ? toTechnicalWording(q.question) : q.question
+
+  const copy = async (key: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(key)
+      setTimeout(() => setCopied((c) => (c === key ? null : c)), 1600)
+    } catch {
+      // ignore
+    }
+  }
+
+  const selectedQuestions = questions.filter((q) => selectedIds[q.id] !== false)
+
+  const handleAdd = (e: React.FormEvent) => {
+    e.preventDefault()
+    const trimmed = newQ.trim()
+    if (!trimmed) return
+    onAddQuestion(trimmed)
+    setNewQ('')
+  }
+
+  const handleSaveReply = (q: ClarificationQuestion) => {
+    const trimmed = replyDraft.trim()
+    if (!trimmed) {
+      setReplyError('Paste the client reply before saving.')
+      return
+    }
+    if (VAGUE_REPLY_RE.test(trimmed)) {
+      setReplyError('This reply still contains vague language (e.g. "maybe", "TBD"). Keep the item Unclear or ask for a concrete decision.')
+      return
+    }
+    setReplyError(null)
+    onRecordClarification({
+      id: `${q.id}-${Date.now()}`,
+      question: getDisplayText(q),
+      clientReply: trimmed,
+      previousStatus: 'Unclear / Missing',
+      updatedStatus: 'Clarified by client',
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    })
+    setReplyDraft('')
+    setReplyOpenId(null)
+  }
+
+  let index = 0
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        {/* Segmented control: Technical | Client-friendly */}
+        <div className="flex flex-wrap items-center gap-3">
+          <div role="tablist" aria-label="Question wording mode" className="inline-flex rounded-md border border-[#E1E6EE] bg-white p-0.5">
+            {(
+              [
+                ['technical', 'Technical'],
+                ['client', 'Client-friendly'],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={wordingMode === id}
+                onClick={() => setWordingMode(id)}
+                className={cn(
+                  'rounded-[5px] px-3 py-1 text-xs font-medium transition-colors',
+                  wordingMode === id ? 'bg-[#0B1F3A] text-white' : 'text-[#5D6B7E] hover:text-[#18212F]',
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="inline-flex rounded-md border border-[#E1E6EE] bg-white p-0.5" role="group" aria-label="Filter by priority">
+            {(['all', 'P1', 'P2', 'P3'] as const).map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setPriorityFilter(p)}
+                className={cn(
+                  'rounded-[5px] px-2.5 py-1 text-xs font-medium transition-colors',
+                  priorityFilter === p ? 'bg-[#EDF1FF] text-[#3B5BDB]' : 'text-[#5D6B7E] hover:text-[#18212F]',
+                )}
+              >
+                {p === 'all' ? 'All' : p}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {questions.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <ToolbarButton
+              onClick={() =>
+                copy(
+                  'selected',
+                  selectedQuestions.map((q, i) => `${i + 1}. ${getDisplayText(q)}`).join('\n'),
+                )
+              }
+            >
+              {copied === 'selected' ? <Check className="size-3.5 text-confirmed" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
+              {copied === 'selected' ? 'Copied' : `Copy selected (${selectedQuestions.length})`}
+            </ToolbarButton>
+            <ToolbarButton onClick={() => copy('all', questions.map((q, i) => `${i + 1}. ${getDisplayText(q)}`).join('\n'))}>
+              {copied === 'all' ? <Check className="size-3.5 text-confirmed" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
+              {copied === 'all' ? 'Copied' : 'Copy all'}
+            </ToolbarButton>
+          </div>
+        )}
+      </div>
+
+      {questions.length === 0 ? (
+        <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-border bg-card px-6 py-12 text-center shadow-hairline">
+          <MessageSquareText className="size-6 text-muted-foreground" aria-hidden="true" />
+          <p className="text-sm font-medium text-navy">No clarification questions generated</p>
+          <p className="max-w-md text-xs text-muted-foreground">
+            Add a custom question below if you still want to confirm details with the client.
+          </p>
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-lg border border-border bg-card shadow-hairline">
+          {(['P1', 'P2', 'P3'] as const)
+            .filter((p) => priorityFilter === 'all' || priorityFilter === p)
+            .map((p) => {
+              const items = questions.filter((q) => toPriorityBucket(q.priority_label) === p)
+              if (items.length === 0) return null
+              return (
+                <section key={p} aria-labelledby={`prio-${p}`} className="grid border-b border-border last:border-b-0 md:grid-cols-[200px_1fr]">
+                  <header className="flex items-center gap-2.5 border-b border-border bg-background/70 px-5 py-3 md:flex-col md:items-start md:gap-1 md:border-b-0 md:border-r md:py-4">
+                    <span className="flex items-center gap-2">
+                      <span className={cn('h-3.5 w-0.5 rounded-full', PRIORITY[p].bar)} aria-hidden="true" />
+                      <span className={cn('font-mono text-sm font-semibold', PRIORITY[p].text)}>{p}</span>
+                      <span className="font-mono text-[11px] text-muted-foreground">· {items.length}</span>
+                    </span>
+                    <h3 id={`prio-${p}`} className="text-xs text-muted-foreground md:pl-2.5">
+                      {PRIORITY[p].label}
+                    </h3>
+                  </header>
+                  <ol>
+                    {items.map((q) => {
+                      index += 1
+                      const included = selectedIds[q.id] !== false
+                      const isReplying = replyOpenId === q.id
+                      const display = getDisplayText(q)
+                      return (
+                        <li key={q.id} className={cn('flex flex-col gap-2 border-b border-border px-5 py-3.5 last:border-b-0', !included && 'opacity-55')}>
+                          <div className="flex items-start gap-3">
+                            <input
+                              type="checkbox"
+                              checked={included}
+                              onChange={() => onToggleSelect(q.id)}
+                              aria-label={`Include question ${index} in export`}
+                              className="mt-1.5 size-4 rounded border-border accent-navy"
+                            />
+                            <span className="mt-1 font-mono text-[11px] tabular-nums text-muted-foreground">{String(index).padStart(2, '0')}</span>
+                            <div className="flex flex-1 flex-col gap-1.5">
+                              {wordingMode === 'client' ? (
+                                <input
+                                  type="text"
+                                  value={q.question}
+                                  onChange={(e) => onUpdateQuestion(q.id, e.target.value)}
+                                  aria-label={`Question ${index}`}
+                                  className="w-full rounded border border-transparent bg-transparent text-[14px] font-medium text-navy hover:border-border focus:border-primary focus:bg-background/50 focus:px-2 focus:outline-none"
+                                />
+                              ) : (
+                                <p className="text-[14px] font-medium text-navy">{display}</p>
+                              )}
+                              <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                                <span
+                                  className="font-mono"
+                                  title="Priority Score = Scope impact (1-3) + Dependency impact (1-3) + Rework risk (1-3)"
+                                >
+                                  P={q.priority_score}/9 (S:{q.scope_impact} D:{q.dependency_impact} R:{q.rework_risk})
+                                </span>
+                                {q.linked_item_id && (
+                                  <span className="rounded-[3px] bg-ice px-1.5 py-px font-mono text-[10px] text-highlight">
+                                    {q.linked_item_id}
+                                  </span>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setReplyOpenId(isReplying ? null : q.id)
+                                    setReplyError(null)
+                                  }}
+                                  className="inline-flex items-center gap-1 text-primary hover:underline"
+                                >
+                                  <MessageSquarePlus className="size-3" aria-hidden="true" />
+                                  {isReplying ? 'Cancel reply' : 'Log client reply'}
+                                </button>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => copy(q.id, display)}
+                              aria-label={`Copy question ${index}`}
+                              className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-ice hover:text-primary"
+                            >
+                              {copied === q.id ? <Check className="size-3.5 text-confirmed" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
+                            </button>
+                          </div>
+
+                          {isReplying && (
+                            <div className="ml-8 flex flex-col gap-2 rounded-md border border-border bg-background/70 p-3">
+                              <label htmlFor={`reply-${q.id}`} className="text-xs font-medium text-navy">
+                                Paste client&apos;s answer
+                              </label>
+                              <textarea
+                                id={`reply-${q.id}`}
+                                rows={2}
+                                value={replyDraft}
+                                onChange={(e) => setReplyDraft(e.target.value)}
+                                placeholder="e.g. Launch date is firm: 14 March 2027."
+                                className="w-full rounded border border-border bg-card p-2 text-xs text-navy focus:border-primary focus:outline-none"
+                              />
+                              {replyError && <p className="text-xs text-missing">{replyError}</p>}
+                              <div className="flex justify-end">
+                                <button
+                                  type="button"
+                                  onClick={() => handleSaveReply(q)}
+                                  className="inline-flex h-7 items-center rounded bg-navy px-3 text-xs font-medium text-primary-foreground hover:bg-navy/90"
+                                >
+                                  Save clarification
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </li>
+                      )
+                    })}
+                  </ol>
+                </section>
+              )
+            })}
+        </div>
+      )}
+
+      <form onSubmit={handleAdd} className="flex gap-2">
+        <input
+          type="text"
+          value={newQ}
+          onChange={(e) => setNewQ(e.target.value)}
+          placeholder="Add a custom question for the client..."
+          aria-label="New clarification question"
+          className="h-9 flex-1 rounded-md border border-border bg-card px-3 text-sm text-navy placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+        />
+        <button
+          type="submit"
+          disabled={!newQ.trim()}
+          className="inline-flex h-9 items-center gap-1.5 rounded-md bg-navy px-3.5 text-xs font-medium text-primary-foreground hover:bg-navy/90 disabled:opacity-50"
+        >
+          <Plus className="size-3.5" aria-hidden="true" />
+          Add question
+        </button>
+      </form>
+
+      {clarificationLog.length > 0 && (
+        <section className="rounded-lg border border-border bg-card p-4 shadow-hairline">
+          <h3 className="eyebrow mb-3 text-navy">Clarification audit trail ({clarificationLog.length})</h3>
+          <ul className="divide-y divide-border text-xs">
+            {clarificationLog.map((entry) => (
+              <li key={entry.id} className="flex flex-col gap-1 py-2.5">
+                <div className="flex items-center justify-between text-muted-foreground">
+                  <span className="font-medium text-navy">{entry.question}</span>
+                  <span className="font-mono text-[10px]">{entry.timestamp}</span>
+                </div>
+                <p className="text-confirmed">Client reply: &ldquo;{entry.clientReply}&rdquo;</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  )
+}
