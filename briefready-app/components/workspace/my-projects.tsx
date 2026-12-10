@@ -60,8 +60,6 @@ export function MyProjects({
   return (
     <div className="-m-4 min-h-[calc(100vh-4.5rem)] bg-[#F8FAFC] px-4 pb-12 text-[#0F172A] md:-m-6 md:px-8 md:pb-16">
       <section className="relative mx-auto max-w-7xl overflow-hidden rounded-b-2xl border-x border-b border-[#E2E8F0] bg-[radial-gradient(circle_at_78%_15%,rgba(219,234,254,0.9),transparent_34%),linear-gradient(135deg,#EFF6FF_0%,#F8FAFC_60%)] px-5 pb-8 pt-8 md:px-10 md:pb-10 md:pt-10">
-        <div className="pointer-events-none absolute -right-20 -top-24 size-72 rounded-full border border-white/10 bg-white/[0.03] blur-sm" />
-        <div className="pointer-events-none absolute right-16 top-14 size-28 rounded-full border border-[#7C8DFF]/25" />
         <div className="relative max-w-2xl">
           <p className="mb-3 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#1D4ED8]">
             <Sparkles className="size-3.5" aria-hidden="true" />
@@ -96,10 +94,10 @@ export function MyProjects({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative min-w-[210px]">
-              <Search className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-white/45" aria-hidden="true" />
-              <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search projects..." aria-label="Search projects" className="h-8 w-full rounded-md border border-[#CBD5E1] bg-white pl-8 pr-3 text-xs text-white placeholder:text-white/40 focus:border-[#9DAAFF] focus:outline-none" />
+              <Search className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-[#64748B]" aria-hidden="true" />
+              <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search projects..." aria-label="Search projects" className="h-9 w-full rounded-md border border-[#CBD5E1] bg-white pl-8 pr-3 text-sm font-medium text-[#0F172A] placeholder:text-[#64748B] placeholder:opacity-100 focus:border-[#1D4ED8] focus:outline-none" />
             </div>
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter by readiness" className="h-8 rounded-md border border-[#CBD5E1] bg-white px-2.5 text-xs text-white">
+            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter by readiness" className="h-9 rounded-md border border-[#CBD5E1] bg-white px-2.5 text-sm font-medium text-[#0F172A]">
               <option value="all">All statuses</option>
               <option value="Clarification required">Clarification required</option>
               <option value="Ready for client review">Ready for client review</option>
