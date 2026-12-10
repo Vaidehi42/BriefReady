@@ -37,6 +37,7 @@ import {
   X,
 } from 'lucide-react'
 import { Logo } from '@/components/brand/logo'
+import { useAuth } from '@/components/auth/auth-provider'
 import {
   ApiError,
   analyzeSmart,
@@ -54,28 +55,45 @@ import {
   getIndustryOptions,
 } from '@/lib/deterministic-engine'
 import type { ClarificationLogEntry, DeliverableEntry } from '@/lib/export'
-import { getDemoSession, signOutDemo, updateDemoPreferences, updateDemoProfile, type DemoSession } from '@/lib/auth-service'
+import {
+  getDemoSession,
+  saveUserPreferences,
+  saveUserProfile,
+  signOut,
+  signOutDemo,
+  updateDemoPreferences,
+  updateDemoProfile,
+  type DemoSession,
+} from '@/lib/auth-service'
 import type { Project } from '@/lib/models'
 import {
-  archiveProject,
   createProjectFromAnalysis,
   deleteProject,
   listProjects,
   resetDemoProjects,
-  restoreProject,
+  replaceProjects,
   updateProject,
   upsertSampleProject,
 } from '@/lib/project-service'
 import {
   clearHistory,
   deleteReview,
-  listProjectActivity,
   loadHistory,
+  listProjectActivity,
   recordActivity,
   saveReview,
+  type ProjectActivityEvent,
   type SavedReview,
 } from '@/lib/history'
-import { deriveProjectMetadata, type ProjectMetadata } from '@/lib/project-meta'
+import { readLocalReviewsForMigration } from '@/lib/history'
+import { createStableProjectId, deriveProjectMetadata, type ProjectMetadata } from '@/lib/project-meta'
+import {
+  deleteCloudProject,
+  loadCloudProjects,
+  loadCloudProjectVersions,
+  saveCloudProject,
+} from '@/lib/supabase/project-repository'
+import type { ProjectVersionRow } from '@/lib/supabase/database.types'
 import { segmentSource } from '@/lib/highlight'
 import { STATUS_META, STATUS_ORDER } from '@/lib/status'
 import { cn } from '@/lib/utils'
@@ -116,6 +134,55 @@ export type WorkflowTab =
   | 'account'
 
 export type ViewId = WorkflowTab
+
+function projectToSavedReview(project: Project): SavedReview {
+  return {
+    id: project.id,
+    title: project.name,
+    savedAt: project.updatedAt,
+    analysis: project.analysisResult,
+    customDeliverables: project.deliverables,
+  }
+}
+
+function projectVersionToEvent(
+  row: ProjectVersionRow,
+  older: ProjectVersionRow | undefined,
+): ProjectActivityEvent {
+  const snapshot =
+    typeof row.snapshot === 'object' && row.snapshot !== null && !Array.isArray(row.snapshot)
+      ? row.snapshot
+      : {}
+  const oldSnapshot =
+    older?.snapshot && typeof older.snapshot === 'object' && !Array.isArray(older.snapshot)
+      ? older.snapshot
+      : {}
+  const title =
+    row.change_type === 'created'
+      ? 'Project created'
+      : row.change_type === 'scope_change'
+        ? 'Client request changed'
+        : row.change_type === 'analysis'
+          ? 'Analysis updated'
+          : 'Project details updated'
+  let description = 'Saved a project version.'
+  if (row.change_type === 'scope_change') {
+    const oldRequest = typeof oldSnapshot.original_request === 'string' ? oldSnapshot.original_request : ''
+    const nextRequest = typeof snapshot.original_request === 'string' ? snapshot.original_request : ''
+    description = `Original request changed from “${oldRequest.slice(0, 100)}” to “${nextRequest.slice(0, 100)}”.`
+  } else if (row.change_type === 'analysis') {
+    description = 'Saved updated requirements, questions, brief, and checklist state.'
+  }
+  return {
+    id: row.id,
+    projectId: row.project_id,
+    type: row.change_type === 'scope_change' ? 'scope_change' : row.change_type === 'project_update' ? 'metadata' : 'analysis',
+    title,
+    description,
+    timestamp: new Date(row.created_at).toLocaleString(),
+    version: row.version,
+  }
+}
 
 const INSPECTOR_ALLOWED_TABS = new Set<WorkflowTab>([
   'overview',
@@ -276,8 +343,15 @@ function getReadiness(
 
 export function WorkspaceShell() {
   const router = useRouter()
-  const [session, setSession] = useState<DemoSession>(() => getDemoSession())
-  const [projects, setProjects] = useState<Project[]>(() => listProjects(getDemoSession().user.id, true))
+  const auth = useAuth()
+  const [demoMode, setDemoMode] = useState<boolean | null>(null)
+  const [session, setSession] = useState<DemoSession>(() => ({ ...getDemoSession(), authenticated: false }))
+  const [projects, setProjects] = useState<Project[]>([])
+  const projectsRef = useRef(projects)
+  const initializedSessionRef = useRef<string | null>(null)
+  const [legacyReviews, setLegacyReviews] = useState<SavedReview[]>([])
+  const [importingLocalData, setImportingLocalData] = useState(false)
+  const [migrationNotice, setMigrationNotice] = useState<string | null>(null)
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
   const [tab, setTab] = useState<WorkflowTab>('projects')
   const [darkMode, setDarkMode] = useState(false)
@@ -306,6 +380,7 @@ export function WorkspaceShell() {
   const [resolvedContradictions, setResolvedContradictions] = useState<Record<string, boolean>>({})
   const [answeredQuestionIds, setAnsweredQuestionIds] = useState<Record<string, boolean>>({})
   const [history, setHistory] = useState<SavedReview[]>([])
+  const [versionEvents, setVersionEvents] = useState<ProjectActivityEvent[]>([])
   const [reviewId, setReviewId] = useState<string>(() => `rev-${Date.now()}`)
 
   const [loading, setLoading] = useState(false)
@@ -316,13 +391,27 @@ export function WorkspaceShell() {
   const [examples, setExamples] = useState<Array<{ label: string; text: string }>>([])
 
   const applyResult = useCallback(
-    (data: AnalyzeResponse, saveToHistory = true, overrideName?: string, createNewProject = true) => {
+    (
+      data: AnalyzeResponse,
+      saveToHistory = true,
+      overrideName?: string,
+      createNewProject = true,
+      ownerId = session.user.id,
+      isDemoSession = session.isDemo ?? false,
+      existingProjectId?: string,
+    ) => {
       const r = getReadiness(data)
+      const existingProject = existingProjectId
+        ? projectsRef.current.find((project) => project.id === existingProjectId)
+        : undefined
       const meta = deriveProjectMetadata(data, {
-        id: createNewProject ? undefined : 'sample-demo',
-        overrideName: overrideName || undefined,
+        id: existingProjectId ?? (createNewProject ? createStableProjectId() : 'sample-demo'),
+        overrideName: overrideName || existingProject?.name || undefined,
+        overrideDescription: existingProject?.description,
         readinessLabel: r.label,
+        version: existingProject ? existingProject.analysisVersion + 1 : undefined,
       })
+      if (existingProject) meta.createdAt = existingProject.createdAt
       setProjectMeta(meta)
       setAnalysis(data)
       setOriginalBrief(data.brief ? JSON.parse(JSON.stringify(data.brief)) : null)
@@ -345,17 +434,46 @@ export function WorkspaceShell() {
       setAnsweredQuestionIds({})
       setSelectedReqId(null)
 
-      if (createNewProject) {
-        const newId = `rev-${Date.now()}`
-        setReviewId(newId)
+      if (existingProjectId && existingProject) {
+        const updatedProject = updateProject(existingProjectId, {
+          name: meta.name,
+          description: meta.description,
+          projectType: meta.projectType,
+          readinessLabel: meta.readinessLabel,
+          analysisVersion: meta.version,
+          originalRequest: data.original_text,
+          analysisResult: data,
+          originalBrief: data.brief,
+          selectedQuestionIds: qMap,
+          deliverables: initialDeliverables,
+          clarificationLog: [],
+        })
+        setReviewId(existingProjectId)
+        if (updatedProject) {
+          setProjects((current) => current.map((project) => project.id === existingProjectId ? updatedProject : project))
+        }
+        if (saveToHistory && !privateSession && isDemoSession) {
+          setHistory(saveReview({
+            id: existingProjectId,
+            title: data.brief?.title || meta.name,
+            savedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            analysis: data,
+            customDeliverables: initialDeliverables,
+          }))
+        }
+      } else if (createNewProject) {
         const proj = createProjectFromAnalysis({
-          ownerId: session.user.id,
+          ownerId,
           analysis: data,
           overrideName: overrideName || undefined,
           readinessLabel: r.label,
           deliverables: initialDeliverables,
+          originalBrief: data.brief,
+          selectedQuestionIds: qMap,
+          inReviewHistory: saveToHistory && !privateSession,
         })
-        setProjects(listProjects(session.user.id, true))
+        setReviewId(proj.id)
+        setProjects((current) => [proj, ...current.filter((project) => project.id !== proj.id)])
         setProjectMeta((prev) => (prev ? { ...prev, id: proj.id } : prev))
         recordActivity({
           id: `act-${Date.now()}`,
@@ -366,9 +484,9 @@ export function WorkspaceShell() {
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           version: 1,
         })
-        if (saveToHistory && !privateSession) {
+        if (saveToHistory && !privateSession && isDemoSession) {
           const updated = saveReview({
-            id: newId,
+            id: proj.id,
             title: data.brief?.title || 'Untitled request',
             savedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
             analysis: data,
@@ -379,19 +497,23 @@ export function WorkspaceShell() {
       } else {
         setReviewId('sample-demo')
         upsertSampleProject({
-          ownerId: session.user.id,
+          ownerId,
           analysis: data,
           readinessLabel: r.label,
           deliverables: initialDeliverables,
         })
-        setProjects(listProjects(session.user.id, true))
+        setProjects(listProjects(ownerId, true))
       }
     },
-    [privateSession, session.user.id],
+    [privateSession, session.isDemo, session.user.id],
   )
 
   const loadSample = useCallback(
-    async (targetMode: AnalysisMode = mode) => {
+    async (
+      targetMode: AnalysisMode = mode,
+      ownerId = session.user.id,
+      isDemoSession = session.isDemo ?? false,
+    ) => {
       setLoading(true)
       setError(null)
       try {
@@ -399,7 +521,7 @@ export function WorkspaceShell() {
         // works in both modes without an API key.
         void targetMode
         const data = getDeterministicSample()
-        applyResult(data, false, undefined, false)
+        applyResult(data, false, undefined, false, ownerId, isDemoSession)
       } catch (err) {
         const msg = err instanceof ApiError ? err.detail : 'Failed to load sample analysis.'
         setError(msg)
@@ -407,27 +529,89 @@ export function WorkspaceShell() {
         setLoading(false)
       }
     },
-    [applyResult, mode],
+    [applyResult, mode, session.isDemo, session.user.id],
   )
 
-  useEffect(() => {
-    try {
-      setIndustryOptions(getIndustryOptions())
-    } catch {
-      // Industry intelligence is optional; it must not block the base workspace.
-      setIndustryOptions([])
-    }
-    try {
-      setExamples(getDeterministicExamples())
-    } catch {
-      setExamples([])
-    }
-    setHistory(loadHistory())
-    void loadSample('deterministic')
-  }, [loadSample])
+ useEffect(() => {
+  setDemoMode(
+    new URLSearchParams(window.location.search).get('demo') === '1'
+  )
+
+  try {
+    setIndustryOptions(getIndustryOptions())
+  } catch {
+    setIndustryOptions([])
+  }
+
+  try {
+    setExamples(getDeterministicExamples())
+  } catch {
+    setExamples([])
+  }
+}, [])
+
 
   useEffect(() => {
-    if (!analysis || privateSession || reviewId === 'sample-demo') return
+    if (demoMode === false && auth.session) setSession(auth.session)
+  }, [auth.session, demoMode])
+
+  useEffect(() => {
+    projectsRef.current = projects
+  }, [projects])
+
+  useEffect(() => {
+    if (demoMode === null || auth.loading) return
+    if (!demoMode && !auth.session) {
+      setLoading(false)
+      router.replace('/login')
+      return
+    }
+
+    const activeSession = demoMode
+      ? { ...getDemoSession(), authenticated: true, isDemo: true }
+      : auth.session
+    if (!activeSession) return
+    const sessionKey = `${activeSession.isDemo ? 'demo' : 'user'}:${activeSession.user.id}`
+    if (initializedSessionRef.current === sessionKey) return
+    initializedSessionRef.current = sessionKey
+    setSession(activeSession)
+    setMode(activeSession.preferences.defaultAnalysisEngine)
+    setLoading(true)
+
+    void (async () => {
+      try {
+        if (activeSession.isDemo) {
+          setHistory(loadHistory())
+          setLegacyReviews([])
+        } else {
+          const remoteProjects = await loadCloudProjects(activeSession.user.id)
+          replaceProjects(activeSession.user.id, remoteProjects)
+          setProjects(remoteProjects)
+          setHistory(remoteProjects.filter((project) => project.inReviewHistory).map((project) => ({
+            id: project.id,
+            title: project.name,
+            savedAt: project.updatedAt,
+            analysis: project.analysisResult,
+            customDeliverables: project.deliverables,
+          })))
+          try {
+            setLegacyReviews(readLocalReviewsForMigration())
+          } catch (localReadError) {
+            setLegacyReviews([])
+            setMigrationNotice(localReadError instanceof Error ? localReadError.message : 'Local review history could not be read.')
+          }
+        }
+        await loadSample('deterministic', activeSession.user.id, activeSession.isDemo)
+      } catch (initError) {
+        initializedSessionRef.current = null
+        setError(initError instanceof Error ? initError.message : 'Unable to load your BriefReady workspace.')
+        setLoading(false)
+      }
+    })()
+  }, [auth.loading, auth.session, demoMode, loadSample, router])
+
+  useEffect(() => {
+    if (!analysis || privateSession || reviewId === 'sample-demo' || !session.isDemo) return
     const updated = saveReview({
       id: reviewId,
       title: analysis.brief?.title || 'Untitled request',
@@ -436,7 +620,97 @@ export function WorkspaceShell() {
       customDeliverables: deliverables,
     })
     setHistory(updated)
-  }, [analysis, deliverables, privateSession, reviewId])
+  }, [analysis, deliverables, privateSession, reviewId, session.isDemo])
+
+  useEffect(() => {
+    if (tab !== 'history' || !projectMeta) return
+    if (session.isDemo || projectMeta.id === 'sample-demo') {
+      setVersionEvents(listProjectActivity(projectMeta.id))
+      return
+    }
+
+    let active = true
+    void loadCloudProjectVersions(projectMeta.id)
+      .then((rows) => {
+        if (active) setVersionEvents(rows.map((row, index) => projectVersionToEvent(row, rows[index + 1])))
+      })
+      .catch((versionError: unknown) => {
+        if (active) setError(versionError instanceof Error ? `Unable to load project versions: ${versionError.message}` : 'Unable to load project versions.')
+      })
+    return () => {
+      active = false
+    }
+  }, [tab, projectMeta?.id, session.isDemo])
+
+  useEffect(() => {
+    if (
+      !analysis ||
+      !projectMeta ||
+      !session.authenticated ||
+      session.isDemo ||
+      privateSession ||
+      projectMeta.id === 'sample-demo'
+    ) return
+
+    const existing = projectsRef.current.find((project) => project.id === projectMeta.id)
+    const project: Project = {
+      id: projectMeta.id,
+      ownerId: session.user.id,
+      name: projectMeta.name,
+      description: projectMeta.description,
+      projectType: projectMeta.projectType,
+      readinessLabel: projectMeta.readinessLabel,
+      createdAt: existing?.createdAt ?? projectMeta.createdAt,
+      updatedAt: existing?.updatedAt ?? projectMeta.updatedAt,
+      archivedAt: existing?.archivedAt ?? null,
+      analysisVersion: projectMeta.version,
+      projectVersion: existing?.projectVersion ?? 1,
+      originalRequest: analysis.original_text,
+      analysisResult: analysis,
+      originalBrief,
+      selectedQuestionIds,
+      deliverables,
+      clarificationLog,
+      inReviewHistory: existing?.inReviewHistory ?? true,
+      legacyId: existing?.legacyId ?? null,
+    }
+    const saveTimer = window.setTimeout(() => {
+      void saveCloudProject(session.user.id, project)
+        .then((savedProject) => {
+          replaceProjects(session.user.id, [
+            ...projectsRef.current.filter((item) => item.id !== savedProject.id),
+            savedProject,
+          ])
+          projectsRef.current = listProjects(session.user.id, true)
+          setProjects(projectsRef.current)
+          setHistory((current) => {
+            if (!savedProject.inReviewHistory) return current.filter((item) => item.id !== savedProject.id)
+            const review = {
+              id: savedProject.id,
+              title: savedProject.name,
+              savedAt: savedProject.updatedAt,
+              analysis: savedProject.analysisResult,
+              customDeliverables: savedProject.deliverables,
+            }
+            return [review, ...current.filter((item) => item.id !== savedProject.id)].slice(0, 100)
+          })
+          setError(null)
+        })
+        .catch((saveError: unknown) => {
+          setError(saveError instanceof Error ? `Project save failed: ${saveError.message}` : 'Project save failed.')
+        })
+    }, 700)
+    return () => window.clearTimeout(saveTimer)
+  }, [
+    analysis,
+    clarificationLog,
+    deliverables,
+    originalBrief,
+    projectMeta,
+    selectedQuestionIds,
+    privateSession,
+    session,
+  ])
 
   const handleAnalyze = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -458,7 +732,16 @@ export function WorkspaceShell() {
       if (projectName.trim() && result.brief) {
         result = { ...result, brief: { ...result.brief, title: projectName.trim() } }
       }
-      applyResult(result, true, projectName)
+      const existingProjectId = isEditingRequest ? projectMeta?.id : undefined
+      applyResult(
+        result,
+        true,
+        projectName,
+        !existingProjectId,
+        session.user.id,
+        session.isDemo,
+        existingProjectId,
+      )
       setSourceOpen(false)
       setTab('overview')
     } catch (err) {
@@ -564,6 +847,132 @@ export function WorkspaceShell() {
       setReanalysisError(message)
     } finally {
       setAnalyzing(false)
+    }
+  }
+
+  const persistProjectChange = useCallback(
+    (project: Project | undefined) => {
+      if (!project || project.id === 'sample-demo' || session.isDemo) return
+      projectsRef.current = listProjects(session.user.id, true)
+      setProjects(projectsRef.current)
+      void saveCloudProject(session.user.id, project)
+        .then((savedProject) => {
+          replaceProjects(session.user.id, [
+            ...projectsRef.current.filter((item) => item.id !== savedProject.id),
+            savedProject,
+          ])
+          projectsRef.current = listProjects(session.user.id, true)
+          setProjects(projectsRef.current)
+        })
+        .catch((saveError: unknown) => {
+          setError(saveError instanceof Error ? `Project save failed: ${saveError.message}` : 'Project save failed.')
+        })
+    },
+    [session.isDemo, session.user.id],
+  )
+
+  const importLocalReviews = async () => {
+    if (!session.authenticated || session.isDemo || legacyReviews.length === 0) return
+    setImportingLocalData(true)
+    setMigrationNotice(null)
+    const imported: Project[] = []
+    try {
+      for (const review of legacyReviews) {
+        const checklist =
+          review.customDeliverables ??
+          review.analysis.deliverables_checklist.map((label) => ({
+            label,
+            checked: false,
+            source: 'confirmed' as const,
+          }))
+        const selected = Object.fromEntries(review.analysis.questions.map((question) => [question.id, true]))
+        const project = createProjectFromAnalysis({
+          ownerId: session.user.id,
+          analysis: review.analysis,
+          overrideName: review.title,
+          readinessLabel: getReadiness(review.analysis).label,
+          deliverables: checklist,
+          originalBrief: review.analysis.brief,
+          selectedQuestionIds: selected,
+          inReviewHistory: true,
+          legacyId: review.id,
+        })
+        imported.push(await saveCloudProject(session.user.id, project))
+      }
+      replaceProjects(session.user.id, [
+        ...projectsRef.current.filter((project) => project.id !== 'sample-demo'),
+        ...imported,
+        ...projectsRef.current.filter((project) => project.id === 'sample-demo'),
+      ])
+      projectsRef.current = listProjects(session.user.id, true)
+      setProjects(projectsRef.current)
+      setHistory((current) => [
+        ...imported.filter((project) => project.inReviewHistory).map(projectToSavedReview),
+        ...current.filter((review) => !imported.some((project) => project.id === review.id)),
+      ])
+      setLegacyReviews([])
+      setMigrationNotice(`Imported ${imported.length} local review${imported.length === 1 ? '' : 's'}. Your browser copy was kept as a backup.`)
+      setError(null)
+    } catch (importError) {
+      if (imported.length > 0) {
+        replaceProjects(session.user.id, [
+          ...projectsRef.current.filter((project) => project.id !== 'sample-demo'),
+          ...imported,
+          ...projectsRef.current.filter((project) => project.id === 'sample-demo'),
+        ])
+        projectsRef.current = listProjects(session.user.id, true)
+        setProjects(projectsRef.current)
+      }
+      setError(importError instanceof Error ? `Local import stopped safely: ${importError.message}` : 'Local import stopped safely.')
+    } finally {
+      setImportingLocalData(false)
+    }
+  }
+
+  const hideReviewFromHistory = async (projectId: string) => {
+    if (session.isDemo) {
+      setHistory(deleteReview(projectId))
+      return
+    }
+    const project = projectsRef.current.find((item) => item.id === projectId)
+    if (!project) return
+    try {
+      const saved = await saveCloudProject(session.user.id, { ...project, inReviewHistory: false })
+      replaceProjects(session.user.id, [
+        ...projectsRef.current.filter((item) => item.id !== saved.id),
+        saved,
+      ])
+      projectsRef.current = listProjects(session.user.id, true)
+      setProjects(projectsRef.current)
+      setHistory((current) => current.filter((item) => item.id !== saved.id))
+    } catch (historyError) {
+      setError(historyError instanceof Error ? `Unable to update review history: ${historyError.message}` : 'Unable to update review history.')
+    }
+  }
+
+  const clearReviewHistory = async () => {
+    if (session.isDemo) {
+      clearHistory()
+      setHistory([])
+      return
+    }
+    const visibleReviews = projectsRef.current.filter(
+      (project) => project.inReviewHistory && project.id !== 'sample-demo',
+    )
+    try {
+      const hidden = await Promise.all(
+        visibleReviews.map((project) => saveCloudProject(session.user.id, { ...project, inReviewHistory: false })),
+      )
+      replaceProjects(session.user.id, [
+        ...projectsRef.current.filter((project) => project.id === 'sample-demo'),
+        ...projectsRef.current.filter((project) => !visibleReviews.some((review) => review.id === project.id)),
+        ...hidden,
+      ])
+      projectsRef.current = listProjects(session.user.id, true)
+      setProjects(projectsRef.current)
+      setHistory([])
+    } catch (historyError) {
+      setError(historyError instanceof Error ? `Unable to clear review history: ${historyError.message}` : 'Unable to clear review history.')
     }
   }
 
@@ -790,10 +1199,15 @@ export function WorkspaceShell() {
             </button>
             <button
               type="button"
-              onClick={() => {
+              onClick={async () => {
                 setProfileMenuOpen(false)
-                signOutDemo()
-                router.push('/login')
+                try {
+                  if (session.isDemo) signOutDemo()
+                  else await signOut()
+                  router.replace('/login')
+                } catch (signOutError) {
+                  setError(signOutError instanceof Error ? signOutError.message : 'Unable to sign out.')
+                }
               }}
               className="mt-1 flex w-full items-center gap-2 rounded border-t border-white/10 px-2.5 pt-2 pb-1 text-left text-[#FF879D] hover:bg-white/10"
             >
@@ -832,66 +1246,150 @@ export function WorkspaceShell() {
     </div>
   )
 
-                  const renderProjectLibrary = () => (
-                  <MyProjects
-                    projects={projects}
-                    activeProjectId={projectMeta?.id ?? null}
-                    onOpenProject={(id) => {
-                      const p = projects.find((x) => x.id === id)
-                      if (!p) return
-                      setAnalysis(p.analysisResult)
-                      setOriginalBrief(p.analysisResult.brief ? JSON.parse(JSON.stringify(p.analysisResult.brief)) : null)
-                      setOriginalQuestions((p.analysisResult.questions ?? []).map((question) => ({ ...question })))
-                      setIndustryOverride(
-                        p.analysisResult.detection_method === 'manual' && p.analysisResult.primary_industry
-                          ? p.analysisResult.primary_industry
-                          : 'auto',
-                      )
-                      setDeliverables(p.deliverables)
-                      setClarificationLog(p.clarificationLog)
-                      setResolvedContradictions({})
-                      setAnsweredQuestionIds({})
-                      setProjectMeta({
-                        id: p.id,
-                        name: p.name,
-                        description: p.description,
-                        summary: p.analysisResult.brief?.summary || '',
-                        projectType: p.projectType,
-                        createdAt: p.createdAt,
-                        updatedAt: p.updatedAt,
-                        version: p.analysisVersion,
-                        method: p.analysisResult.analysis_mode ?? 'deterministic',
-                        readinessLabel: p.readinessLabel,
-                      })
-                      selectTab('overview')
-                    }}
-                    onNewAnalysis={() => {
-                      setProjectName('')
-                      setDraftText('')
-                      setIndustryOverride('auto')
-                      setError(null)
-                      setReanalysisError(null)
-                      selectTab('new-analysis')
-                    }}
-                    onRenameProject={(id, name) => {
-                      updateProject(id, { name })
-                      setProjects(listProjects(session.user.id, true))
-                      if (projectMeta?.id === id) setProjectMeta((prev) => (prev ? { ...prev, name } : prev))
-                    }}
-                    onArchiveProject={(id) => {
-                      archiveProject(id)
-                      setProjects(listProjects(session.user.id, true))
-                    }}
-                    onRestoreProject={(id) => {
-                      restoreProject(id)
-                      setProjects(listProjects(session.user.id, true))
-                    }}
-                    onDeleteProject={(id) => {
-                      deleteProject(id)
-                      setProjects(listProjects(session.user.id, true))
-                    }}
-                  />
-                )
+ const renderProjectLibrary = () => (
+  <MyProjects
+    projects={projects}
+    activeProjectId={projectMeta?.id ?? null}
+    onOpenProject={(id) => {
+      const p = projects.find((x) => x.id === id)
+      if (!p) return
+
+      setPrivateSession(false)
+      setAnalysis(p.analysisResult)
+      setOriginalBrief(
+        p.originalBrief ??
+        (p.analysisResult.brief
+          ? JSON.parse(JSON.stringify(p.analysisResult.brief))
+          : null)
+      )
+      setOriginalQuestions(
+        (p.analysisResult.questions ?? []).map((question) => ({
+          ...question,
+        }))
+      )
+      setIndustryOverride(
+        p.analysisResult.detection_method === 'manual' &&
+        p.analysisResult.primary_industry
+          ? p.analysisResult.primary_industry
+          : 'auto',
+      )
+      setDeliverables(p.deliverables)
+      setSelectedQuestionIds(
+        p.selectedQuestionIds &&
+        Object.keys(p.selectedQuestionIds).length > 0
+          ? p.selectedQuestionIds
+          : Object.fromEntries(
+              (p.analysisResult.questions ?? []).map(
+                (question) => [question.id, true]
+              )
+            ),
+      )
+      setClarificationLog(p.clarificationLog)
+      setResolvedContradictions({})
+      setAnsweredQuestionIds({})
+      setDraftText(p.originalRequest)
+      setReviewId(p.id)
+
+      setProjectMeta({
+        id: p.id,
+        name: p.name,
+        description: p.description,
+        summary: p.analysisResult.brief?.summary || '',
+        projectType: p.projectType,
+        createdAt: p.createdAt,
+        updatedAt: p.updatedAt,
+        version: p.analysisVersion,
+        method: p.analysisResult.analysis_mode ?? 'deterministic',
+        readinessLabel: p.readinessLabel,
+      })
+
+      selectTab('overview')
+    }}
+    onNewAnalysis={() => {
+      setProjectName('')
+      setDraftText('')
+      setIndustryOverride('auto')
+      setError(null)
+      setReanalysisError(null)
+      selectTab('new-analysis')
+    }}
+    onRenameProject={(id, name) => {
+      const updated = updateProject(id, { name })
+
+      if (updated) {
+        setProjects((current) =>
+          current.map((project) =>
+            project.id === id ? updated : project
+          )
+        )
+        persistProjectChange(updated)
+      }
+
+      if (projectMeta?.id === id) {
+        setProjectMeta((prev) =>
+          prev ? { ...prev, name } : prev
+        )
+      }
+    }}
+    onArchiveProject={(id) => {
+      const updated = updateProject(id, {
+        archivedAt: new Date().toISOString(),
+      })
+
+      if (updated) {
+        setProjects((current) =>
+          current.map((project) =>
+            project.id === id ? updated : project
+          )
+        )
+        persistProjectChange(updated)
+      }
+    }}
+    onRestoreProject={(id) => {
+      const updated = updateProject(id, {
+        archivedAt: null,
+      })
+
+      if (updated) {
+        setProjects((current) =>
+          current.map((project) =>
+            project.id === id ? updated : project
+          )
+        )
+        persistProjectChange(updated)
+      }
+    }}
+    onDeleteProject={(id) => {
+      deleteProject(id)
+
+      setProjects((current) =>
+        current.filter((project) => project.id !== id)
+      )
+      setHistory((current) =>
+        current.filter((review) => review.id !== id)
+      )
+
+      if (projectMeta?.id === id) {
+        setProjectMeta(null)
+        setAnalysis(null)
+        setDraftText('')
+        selectTab('projects')
+      }
+
+      if (!session.isDemo && id !== 'sample-demo') {
+        void deleteCloudProject(session.user.id, id).catch(
+          (deleteError: unknown) => {
+            setError(
+              deleteError instanceof Error
+                ? `Project delete failed: ${deleteError.message}`
+                : 'Project delete failed.'
+            )
+          }
+        )
+      }
+    }}
+  />
+)
 
   return (
     <div className={cn('flex min-h-svh bg-background text-foreground', darkMode ? 'dark' : 'light')}>
@@ -1039,16 +1537,28 @@ export function WorkspaceShell() {
                   <ProfileView
                     session={session}
                     projects={projects}
-                    onSaveProfile={(patch) => setSession(updateDemoProfile(patch))}
+                    onSaveProfile={async (patch) => {
+                      if (session.isDemo) {
+                        setSession(updateDemoProfile(patch))
+                        return
+                      }
+                      await saveUserProfile(session.user.id, patch)
+                      await auth.refreshSession()
+                    }}
                   />
                 )}
 
                 {tab === 'preferences' && (
                   <PreferencesView
                     preferences={session.preferences}
-                    onSavePreferences={(patch) => {
-                      const next = updateDemoPreferences(patch)
-                      setSession(next)
+                    onSavePreferences={async (patch) => {
+                      if (session.isDemo) {
+                        setSession(updateDemoPreferences(patch))
+                      } else {
+                        const next = { ...session.preferences, ...patch }
+                        await saveUserPreferences(session.user.id, next)
+                        await auth.refreshSession()
+                      }
                       if (patch.defaultAnalysisEngine) setMode(patch.defaultAnalysisEngine)
                     }}
                   />
@@ -1062,12 +1572,17 @@ export function WorkspaceShell() {
                       clearHistory()
                       setProjects([])
                       setHistory([])
-                      loadSample('deterministic')
+                      void loadSample('deterministic', session.user.id, true)
                       selectTab('projects')
                     }}
-                    onSignOut={() => {
-                      signOutDemo()
-                      router.push('/login')
+                    onSignOut={async () => {
+                      try {
+                        if (session.isDemo) signOutDemo()
+                        else await signOut()
+                        router.replace('/login')
+                      } catch (signOutError) {
+                        setError(signOutError instanceof Error ? signOutError.message : 'Unable to sign out.')
+                      }
                     }}
                   />
                 )}
@@ -1234,15 +1749,36 @@ export function WorkspaceShell() {
                 )}
 
                 {tab === 'history' && (
+                  <>
+                  {projectMeta && (
+                    <ProjectHistory
+                      projectMeta={projectMeta}
+                      events={versionEvents}
+                      legacyHistory={[]}
+                    />
+                  )}
                   <section className="rounded-lg border border-border bg-card p-5 shadow-hairline">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <h2 className="text-base font-semibold text-foreground">Review History</h2>
                         <p className="text-xs text-muted-foreground">
-                          Saved locally in this browser. Smart Analysis sends the request text to Gemini for extraction.
+                          {session.isDemo
+                            ? 'Saved locally in this browser.'
+                            : 'Saved to your account and available across devices.'}
+                          {' '}Smart Analysis sends request text to Gemini for extraction.
                         </p>
                       </div>
                       <div className="flex items-center gap-3">
+                        {!session.isDemo && legacyReviews.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => void importLocalReviews()}
+                            disabled={importingLocalData}
+                            className="rounded-md bg-[#1D4ED8] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1E40AF] disabled:opacity-60"
+                          >
+                            {importingLocalData ? 'Importing…' : `Import ${legacyReviews.length} local review${legacyReviews.length === 1 ? '' : 's'}`}
+                          </button>
+                        )}
                         <label className="inline-flex items-center gap-1.5 text-xs text-foreground">
                           <input
                             type="checkbox"
@@ -1255,10 +1791,7 @@ export function WorkspaceShell() {
                         {history.length > 0 && (
                           <button
                             type="button"
-                            onClick={() => {
-                              clearHistory()
-                              setHistory([])
-                            }}
+                            onClick={() => void clearReviewHistory()}
                             className="text-xs text-[#B4233A] hover:underline"
                           >
                             Clear all
@@ -1266,6 +1799,11 @@ export function WorkspaceShell() {
                         )}
                       </div>
                     </div>
+                    {migrationNotice && (
+                      <p role="status" className="mt-3 rounded border border-[#1F8A4C]/30 bg-[#1F8A4C]/10 p-2 text-xs text-[#1F8A4C]">
+                        {migrationNotice}
+                      </p>
+                    )}
                     {history.length === 0 ? (
                       <p className="mt-4 text-xs text-muted-foreground">No saved reviews yet.</p>
                     ) : (
@@ -1278,10 +1816,40 @@ export function WorkspaceShell() {
                             <button
                               type="button"
                               onClick={() => {
-                                applyResult(item.analysis, false)
-                                setReviewId(item.id)
-                                if (item.customDeliverables) setDeliverables(item.customDeliverables)
-                                selectTab('overview')
+                                const project = projects.find((candidate) => candidate.id === item.id)
+                                if (project) {
+                                  setPrivateSession(false)
+                                  setAnalysis(project.analysisResult)
+                                  setOriginalBrief(project.originalBrief ?? (project.analysisResult.brief ? JSON.parse(JSON.stringify(project.analysisResult.brief)) : null))
+                                  setOriginalQuestions(project.analysisResult.questions.map((question) => ({ ...question })))
+                                  setSelectedQuestionIds(
+                                    Object.keys(project.selectedQuestionIds).length > 0
+                                      ? project.selectedQuestionIds
+                                      : Object.fromEntries(project.analysisResult.questions.map((question) => [question.id, true])),
+                                  )
+                                  setDeliverables(project.deliverables)
+                                  setClarificationLog(project.clarificationLog)
+                                  setDraftText(project.originalRequest)
+                                  setReviewId(project.id)
+                                  setProjectMeta({
+                                    id: project.id,
+                                    name: project.name,
+                                    description: project.description,
+                                    summary: project.analysisResult.brief?.summary || '',
+                                    projectType: project.projectType,
+                                    createdAt: project.createdAt,
+                                    updatedAt: project.updatedAt,
+                                    version: project.analysisVersion,
+                                    method: project.analysisResult.analysis_mode ?? 'deterministic',
+                                    readinessLabel: project.readinessLabel,
+                                  })
+                                  selectTab('overview')
+                                } else {
+                                  applyResult(item.analysis, false)
+                                  setReviewId(item.id)
+                                  if (item.customDeliverables) setDeliverables(item.customDeliverables)
+                                  selectTab('overview')
+                                }
                               }}
                               className="min-w-0 flex-1 text-left"
                             >
@@ -1291,7 +1859,7 @@ export function WorkspaceShell() {
                             <button
                               type="button"
                               aria-label={`Delete ${item.title}`}
-                              onClick={() => setHistory(deleteReview(item.id))}
+                              onClick={() => void hideReviewFromHistory(item.id)}
                               className="text-muted-foreground hover:text-[#B4233A]"
                             >
                               <Trash2 className="size-3.5" aria-hidden="true" />
@@ -1301,6 +1869,7 @@ export function WorkspaceShell() {
                       </ul>
                     )}
                   </section>
+                  </>
                 )}
               </>
             )}

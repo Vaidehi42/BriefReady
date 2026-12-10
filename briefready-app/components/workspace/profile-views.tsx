@@ -11,13 +11,14 @@ export function ProfileView({
 }: {
   session: DemoSession
   projects: Project[]
-  onSaveProfile: (patch: Partial<UserProfile> & { name?: string }) => void
+  onSaveProfile: (patch: Partial<UserProfile> & { name?: string }) => void | Promise<void>
 }) {
   const [name, setName] = useState(session.user.name)
   const [profession, setProfession] = useState(session.profile.profession)
   const [businessName, setBusinessName] = useState(session.profile.businessName)
   const [bio, setBio] = useState(session.profile.bio)
   const [saved, setSaved] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
 
   const totalReqs = projects.reduce((n, p) => n + p.analysisResult.items.length, 0)
   const resolvedQuestions = projects.reduce((n, p) => n + p.clarificationLog.length, 0)
@@ -65,15 +66,20 @@ export function ProfileView({
       </div>
 
       <form
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault()
-          onSaveProfile({ name, profession, businessName, bio })
-          setSaved(true)
-          setTimeout(() => setSaved(false), 1600)
+          setSaveError(null)
+          try {
+            await onSaveProfile({ name, profession, businessName, bio })
+            setSaved(true)
+            setTimeout(() => setSaved(false), 1600)
+          } catch (error) {
+            setSaveError(error instanceof Error ? error.message : 'Unable to save profile.')
+          }
         }}
         className="space-y-4 rounded-lg border border-border bg-card p-5"
       >
-        <h3 className="text-sm font-semibold text-foreground">Personal &amp; studio details (Demo session)</h3>
+        <h3 className="text-sm font-semibold text-foreground">Personal &amp; studio details</h3>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1">
             <label htmlFor="prof-name" className="text-xs font-medium text-foreground">Full name</label>
@@ -130,7 +136,8 @@ export function ProfileView({
           <button type="submit" className="h-8 rounded-md bg-[#1D4ED8] px-4 text-xs font-medium text-white hover:bg-[#1E40AF]">
             Save profile
           </button>
-          {saved && <span className="text-xs text-[#1F8A4C]">Saved to demo session</span>}
+          {saved && <span className="text-xs text-[#1F8A4C]">{session.isDemo ? 'Saved to demo session' : 'Saved to your profile'}</span>}
+          {saveError && <span role="alert" className="text-xs text-[#B4233A]">{saveError}</span>}
         </div>
       </form>
     </div>
@@ -142,7 +149,7 @@ export function PreferencesView({
   onSavePreferences,
 }: {
   preferences: UserPreferences
-  onSavePreferences: (patch: Partial<UserPreferences>) => void
+  onSavePreferences: (patch: Partial<UserPreferences>) => void | Promise<void>
 }) {
   return (
     <div className="space-y-4 rounded-lg border border-border bg-card p-5">
@@ -153,7 +160,7 @@ export function PreferencesView({
           <select
             id="pref-engine"
             value={preferences.defaultAnalysisEngine}
-            onChange={(e) => onSavePreferences({ defaultAnalysisEngine: e.target.value as 'deterministic' | 'ai' })}
+            onChange={(e) => void onSavePreferences({ defaultAnalysisEngine: e.target.value as 'deterministic' | 'ai' })}
             className="h-9 w-full rounded-md border border-border bg-input px-3 text-sm text-foreground"
           >
             <option value="deterministic">Deterministic (Offline)</option>
@@ -165,7 +172,7 @@ export function PreferencesView({
           <select
             id="pref-wording"
             value={preferences.preferredQuestionWording}
-            onChange={(e) => onSavePreferences({ preferredQuestionWording: e.target.value as 'technical' | 'client' })}
+            onChange={(e) => void onSavePreferences({ preferredQuestionWording: e.target.value as 'technical' | 'client' })}
             className="h-9 w-full rounded-md border border-border bg-input px-3 text-sm text-foreground"
           >
             <option value="technical">Technical</option>
@@ -191,15 +198,21 @@ export function AccountSettingsView({
       <div className="rounded-lg border border-border bg-card p-5">
         <h2 className="text-base font-semibold text-foreground">Account &amp; security</h2>
         <p className="mt-1 text-xs text-muted-foreground">
-          Signed in as <strong>{session.user.email}</strong> (Demo mode — no production database connected).
+          Signed in as <strong>{session.user.email}</strong>{session.isDemo ? ' (Demo workspace)' : ' (Supabase account)'}.
         </p>
-        <p className="mt-2 rounded border border-[#A15C00]/30 bg-[#A15C00]/10 p-2.5 text-xs text-[#A15C00]">
-          Email changes, password updates, and multi-device session sync are unavailable in demo mode.
-        </p>
+        {session.isDemo ? (
+          <p className="mt-2 rounded border border-[#A15C00]/30 bg-[#A15C00]/10 p-2.5 text-xs text-[#A15C00]">
+            Demo data is temporary and is not saved to a Supabase account.
+          </p>
+        ) : (
+          <p className="mt-2 rounded border border-border bg-input p-2.5 text-xs text-muted-foreground">
+            Your account and projects are protected by Supabase authentication and row-level security.
+          </p>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card p-5">
-        <button
+        {session.isDemo && <button
           type="button"
           onClick={() => {
             if (window.confirm('Reset all demo projects and local history?')) onResetDemoData()
@@ -207,7 +220,7 @@ export function AccountSettingsView({
           className="h-8 rounded-md border border-[#B4233A]/40 px-3 text-xs font-medium text-[#B4233A] hover:bg-[#B4233A]/10"
         >
           Reset Demo Data
-        </button>
+        </button>}
         <button
           type="button"
           onClick={onSignOut}

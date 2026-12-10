@@ -13,6 +13,14 @@ export interface ProjectMetadata {
   readinessLabel: string
 }
 
+export function createStableProjectId(): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID()
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
+    const random = Math.floor(Math.random() * 16)
+    return (char === 'x' ? random : (random & 0x3) | 0x8).toString(16)
+  })
+}
+
 export function deriveProjectMetadata(
   analysis: AnalyzeResponse,
   opts?: {
@@ -56,7 +64,7 @@ export function deriveProjectMetadata(
     'Evidence-checked client requirement review'
 
   return {
-    id: opts?.id || `proj-${Date.now()}`,
+    id: opts?.id || createStableProjectId(),
     name,
     description,
     summary: analysis.brief?.summary || '',

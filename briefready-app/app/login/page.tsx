@@ -9,26 +9,42 @@ import { ArrowRight, Eye, EyeOff } from 'lucide-react'
 import { Logo } from '@/components/brand/logo'
 import { HeroFallback } from '@/components/landing/hero-fallback'
 import { SceneBoundary } from '@/components/landing/scene-boundary'
-import { signInDemo } from '@/lib/auth-service'
+import { useAuth } from '@/components/auth/auth-provider'
+import { signInWithPassword } from '@/lib/auth-service'
+import { isSupabaseConfigured } from '@/lib/supabase/client'
 
 const HeroScene = dynamic(() => import('@/components/landing/hero-scene'), { ssr: false })
 
 export default function LoginPage() {
   const router = useRouter()
+  const auth = useAuth()
   const reducedMotion = useReducedMotion() ?? false
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setNotice('Production authentication is not connected yet. Use "Explore Demo Workspace" below to continue.')
+    setNotice(null)
+    if (!isSupabaseConfigured()) {
+      setNotice('Supabase is not configured. Add the public project URL and publishable key to briefready-app/.env.local.')
+      return
+    }
+    setSubmitting(true)
+    try {
+      await signInWithPassword(email.trim(), password)
+      router.push('/workspace')
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Sign-in failed. Please try again.')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   const enterDemo = () => {
-    signInDemo()
-    router.push('/workspace')
+    router.push('/workspace?demo=1')
   }
 
   return (
@@ -92,7 +108,7 @@ export default function LoginPage() {
           <div>
             <h2 className="text-2xl font-semibold tracking-tight text-[#0B1F3A]">Sign in to BriefReady</h2>
             <p className="mt-1 text-xs text-[#64748B]">
-              Demo prototype — authentication backend is not connected yet.
+              Sign in to access your saved projects and briefs.
             </p>
           </div>
 
@@ -104,6 +120,7 @@ export default function LoginPage() {
               <input
                 id="login-email"
                 type="email"
+                required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@studio.com"
@@ -124,6 +141,7 @@ export default function LoginPage() {
                 <input
                   id="login-password"
                   type={showPassword ? 'text' : 'password'}
+                  required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
@@ -140,17 +158,18 @@ export default function LoginPage() {
               </div>
             </div>
 
-            {notice && (
-              <p role="status" className="rounded-md border border-[#A15C00]/30 bg-[#A15C00]/10 p-2.5 text-xs text-[#A15C00]">
-                {notice}
+            {(notice || auth.error) && (
+              <p role="alert" className="rounded-md border border-[#A15C00]/30 bg-[#A15C00]/10 p-2.5 text-xs text-[#A15C00]">
+                {notice || auth.error}
               </p>
             )}
 
             <button
               type="submit"
+              disabled={submitting}
               className="h-9 w-full rounded-md border border-[#E2E8F0] bg-[#F8FAFC] text-xs font-medium text-[#0F172A] hover:bg-[#E2E8F0]/50"
             >
-              Sign in
+              {submitting ? 'Signing in…' : 'Sign in'}
             </button>
           </form>
 

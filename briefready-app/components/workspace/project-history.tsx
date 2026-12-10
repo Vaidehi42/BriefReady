@@ -12,6 +12,7 @@ const TYPE_META: Record<ActivityEventType, { label: string; icon: typeof GitComm
   brief_edit: { label: 'Brief edit', icon: FileText },
   deliverables: { label: 'Deliverables', icon: Clock },
   metadata: { label: 'Details', icon: Pencil },
+  scope_change: { label: 'Scope change', icon: GitCommit },
 }
 
 export function ProjectHistory({
@@ -36,7 +37,7 @@ export function ProjectHistory({
         </div>
 
         <div className="inline-flex flex-wrap rounded-md border border-border bg-input p-0.5 text-xs">
-          {(['all', 'analysis', 'clarification', 'metadata'] as const).map((t) => (
+          {(['all', 'analysis', 'scope_change', 'metadata'] as const).map((t) => (
             <button
               key={t}
               type="button"

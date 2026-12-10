@@ -57,11 +57,15 @@ export function ProductIntroduction() {
       return
     }
     if (!inView) return
-    let start = performance.now()
+    const start = performance.now()
+    let lastUpdate = 0
     let frame = 0
     const tick = (now: number) => {
-      const elapsed = ((now - start) % 10000) / 1000
-      setCycleTime(elapsed)
+      if (now - lastUpdate >= 33) {
+        const elapsed = ((now - start) % 10000) / 1000
+        setCycleTime(elapsed)
+        lastUpdate = now
+      }
       frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
