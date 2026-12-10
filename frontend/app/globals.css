@@ -77,7 +77,7 @@
   --highlight: #1e40af;
   --destructive: #dc2626;
   --border: #e2e8f0;
-  --input: #e2e8f0;
+  --input: #ffffff;
   --ring: #1d4ed8;
 
   --sidebar: #0b1f3a;
@@ -159,34 +159,31 @@
 
 /* Fluorescent stationery highlighter strokes */
 .marker-confirmed {
-  background-color: rgb(163 247 91 / 0.65);
-  box-shadow: 0 0 2px 1px rgb(163 247 91 / 0.45);
-  color: #0F172A;
-  padding: 1px 5px;
-  margin: 0 2px;
-  border-radius: 6px;
+  background-color: #A7E8AC;
+  color: #14161B;
+  padding: 0 2px;
+  margin: 0 1px;
+  border-radius: 3px;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
 
 .marker-unclear {
-  background-color: rgb(255 235 59 / 0.68);
-  box-shadow: 0 0 2px 1px rgb(255 235 59 / 0.45);
-  color: #0F172A;
-  padding: 1px 5px;
-  margin: 0 2px;
-  border-radius: 6px;
+  background-color: #F5DE80;
+  color: #14161B;
+  padding: 0 2px;
+  margin: 0 1px;
+  border-radius: 3px;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
 
 .marker-contradiction {
-  background-color: rgb(255 135 157 / 0.62);
-  box-shadow: 0 0 2px 1px rgb(255 135 157 / 0.42);
-  color: #0F172A;
-  padding: 1px 5px;
-  margin: 0 2px;
-  border-radius: 6px;
+  background-color: #F2A4BC;
+  color: #14161B;
+  padding: 0 2px;
+  margin: 0 1px;
+  border-radius: 3px;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
@@ -213,4 +210,38 @@
   to {
     filter: brightness(1);
   }
+}
+
+/* Obsidian + Graphite + Restrained Blue Dark Mode */
+.dark {
+  color-scheme: dark;
+  --background: #0C0D10;
+  --foreground: #F4F5F7;
+  --card: #17191F;
+  --card-foreground: #F4F5F7;
+  --popover: #1D2027;
+  --popover-foreground: #F4F5F7;
+  --primary: #638BFA;
+  --primary-foreground: #FFFFFF;
+  --secondary: #1D2027;
+  --secondary-foreground: #F4F5F7;
+  --muted: #1D2027;
+  --muted-foreground: #A0A7B4;
+  --accent: #222630;
+  --accent-foreground: #F4F5F7;
+  --border: #292D36;
+  --input: #101216;
+  --ring: #8FA6FF;
+  --navy: #F4F5F7;
+  --ice: #1D2027;
+  --highlight: #8FA6FF;
+  --sidebar: #111318;
+  --sidebar-foreground: #F4F5F7;
+  --sidebar-muted: #858C99;
+  --sidebar-border: #292D36;
+  --sidebar-accent: #638BFA;
+  --confirmed: #69D99B;
+  --unclear: #EAB85B;
+  --missing: #E87C91;
+  --suggested: #8FA6FF;
 }

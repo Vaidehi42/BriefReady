@@ -47,6 +47,38 @@ export function createProjectFromAnalysis(params: {
   return project
 }
 
+export function upsertSampleProject(params: {
+  ownerId: string
+  analysis: AnalyzeResponse
+  readinessLabel: string
+  deliverables: DeliverableEntry[]
+}): Project {
+  const existing = projectsStore.find((p) => p.id === 'sample-demo')
+  if (existing) return existing
+  const meta = deriveProjectMetadata(params.analysis, {
+    id: 'sample-demo',
+    readinessLabel: params.readinessLabel,
+  })
+  const project: Project = {
+    id: 'sample-demo',
+    ownerId: params.ownerId,
+    name: meta.name,
+    description: meta.description,
+    projectType: meta.projectType,
+    readinessLabel: meta.readinessLabel,
+    createdAt: meta.createdAt,
+    updatedAt: meta.updatedAt,
+    archivedAt: null,
+    analysisVersion: 1,
+    originalRequest: params.analysis.original_text,
+    analysisResult: params.analysis,
+    deliverables: params.deliverables,
+    clarificationLog: [],
+  }
+  projectsStore = [project, ...projectsStore]
+  return project
+}
+
 export function updateProject(id: string, patch: Partial<Project>): Project | undefined {
   const idx = projectsStore.findIndex((p) => p.id === id)
   if (idx === -1) return undefined

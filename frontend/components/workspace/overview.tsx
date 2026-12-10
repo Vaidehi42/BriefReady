@@ -6,6 +6,7 @@ import {
   ArrowRight,
   CheckCircle2,
   GitCompareArrows,
+  History,
   ListChecks,
   MessageSquareText,
   Pencil,
@@ -88,13 +89,13 @@ export function Overview({
       <section className="flex flex-col gap-3">
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div className="flex max-w-2xl flex-col gap-1">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-[#64748B]">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
               Analysis summary · {projectMeta.createdAt}
             </p>
-            <h2 className="text-2xl font-semibold tracking-tight text-[#0B1F3A] md:text-[28px]">
+            <h2 className="text-2xl font-semibold tracking-tight text-foreground md:text-[28px]">
               {projectMeta.name}
             </h2>
-            <p className="text-sm leading-relaxed text-[#64748B]">
+            <p className="text-sm leading-relaxed text-muted-foreground">
               {projectMeta.description}. {total} requirements were extracted and checked against exact wording.
             </p>
           </div>
@@ -124,10 +125,10 @@ export function Overview({
               onUpdateMeta(draftName.trim(), draftDesc.trim())
               setEditingMeta(false)
             }}
-            className="grid gap-3 border-t border-[#E2E8F0] pt-3 sm:grid-cols-2"
+            className="grid gap-3 border-t border-border pt-3 sm:grid-cols-2"
           >
             <div className="flex flex-col gap-1">
-              <label htmlFor="edit-proj-name" className="text-[11px] font-medium text-[#64748B]">
+              <label htmlFor="edit-proj-name" className="text-[11px] font-medium text-muted-foreground">
                 Project name
               </label>
               <input
@@ -135,11 +136,11 @@ export function Overview({
                 type="text"
                 value={draftName}
                 onChange={(e) => setDraftName(e.target.value)}
-                className="h-8 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-xs text-[#0F172A] focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+                className="h-8 rounded-md border border-border bg-input px-2.5 text-xs text-foreground focus:border-[#1D4ED8] focus:bg-card focus:outline-none"
               />
             </div>
             <div className="flex flex-col gap-1">
-              <label htmlFor="edit-proj-desc" className="text-[11px] font-medium text-[#64748B]">
+              <label htmlFor="edit-proj-desc" className="text-[11px] font-medium text-muted-foreground">
                 Short description
               </label>
               <div className="flex gap-2">
@@ -148,7 +149,7 @@ export function Overview({
                   type="text"
                   value={draftDesc}
                   onChange={(e) => setDraftDesc(e.target.value)}
-                  className="h-8 flex-1 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-xs text-[#0F172A] focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+                  className="h-8 flex-1 rounded-md border border-border bg-input px-2.5 text-xs text-foreground focus:border-[#1D4ED8] focus:bg-card focus:outline-none"
                 />
                 <button
                   type="submit"
@@ -189,14 +190,14 @@ export function Overview({
                     onMouseEnter={() => setHoveredStatus(s)}
                     onMouseLeave={() => setHoveredStatus(null)}
                     onClick={() => onNavigate('requirements')}
-                    className="flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-[#F8FAFC]"
+                    className="flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent"
                   >
                     <span className={cn('size-2.5 shrink-0 rounded-[2px]', STATUS_META[s].dot)} aria-hidden="true" />
-                    <span className="w-24 font-medium text-[#0F172A]">{STATUS_META[s].label}</span>
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#F1F5F9]">
+                    <span className="w-24 font-medium text-foreground">{STATUS_META[s].label}</span>
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
                       <div className={cn('h-full rounded-full', STATUS_META[s].bar)} style={{ width: `${pct}%` }} />
                     </div>
-                    <span className="w-16 text-right font-mono text-[11px] tabular-nums text-[#64748B]">
+                    <span className="w-16 text-right font-mono text-[11px] tabular-nums text-muted-foreground">
                       {n} ({pct}%)
                     </span>
                   </button>
@@ -210,22 +211,22 @@ export function Overview({
           <div className="flex h-full flex-col justify-between gap-4 p-5">
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-2 text-xs font-medium text-[#0F172A]">
-                  <ShieldCheck className="size-4 text-[#1F8A4C]" aria-hidden="true" />
+                <span className="inline-flex items-center gap-2 text-xs font-medium text-foreground">
+                  <ShieldCheck className="size-4 text-confirmed" aria-hidden="true" />
                   Source quotation traceability
                 </span>
-                <span className="font-mono text-sm font-semibold text-[#0B1F3A]">{coverageDisplay}</span>
+                <span className="font-mono text-sm font-semibold text-foreground">{coverageDisplay}</span>
               </div>
 
-              <div className="h-2 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
+              <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
                 <div
-                  className="h-full rounded-full bg-[#1F8A4C] transition-all"
+                  className="h-full rounded-full bg-confirmed transition-all"
                   style={{ width: confirmedCount > 0 ? `${Math.round(analysis.evidence_coverage_pct ?? 0)}%` : '0%' }}
                 />
               </div>
 
-              <p className="text-xs text-[#64748B]">
-                <strong className="font-mono text-[#0F172A]">
+              <p className="text-xs text-muted-foreground">
+                <strong className="font-mono text-foreground">
                   {verifiedConfirmedCount}/{confirmedCount}
                 </strong>{' '}
                 confirmed items carry a verified exact quote. Measures quotation traceability, not semantic accuracy.
@@ -235,7 +236,7 @@ export function Overview({
             <button
               type="button"
               onClick={() => onNavigate('verification')}
-              className="inline-flex w-fit items-center gap-1.5 text-xs font-medium text-[#1D4ED8] hover:underline"
+              className="inline-flex w-fit items-center gap-1.5 text-xs font-medium text-primary hover:underline"
             >
               Inspect Verification Gate
               <ArrowRight className="size-3.5" aria-hidden="true" />
@@ -248,9 +249,9 @@ export function Overview({
       <div className="grid gap-5 lg:grid-cols-12">
         <Panel title="Clarification questions" meta={`${analysis.questions.length} total`} className="lg:col-span-6">
           <div className="flex flex-col gap-4 p-5">
-            <div className="flex flex-wrap gap-4 text-xs text-[#64748B]">
+            <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
               <span>
-                Unanswered: <strong className="font-mono text-[#0F172A]">{unansweredCount}</strong>
+                Unanswered: <strong className="font-mono text-foreground">{unansweredCount}</strong>
               </span>
               <span>
                 Answered: <strong className="font-mono text-[#1F8A4C]">{answeredCount}</strong>
@@ -269,11 +270,11 @@ export function Overview({
                     : 0
                 return (
                   <div key={row.label} className="flex items-center gap-3">
-                    <span className="w-40 text-[#0F172A]">{row.label}</span>
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#F1F5F9]">
+                    <span className="w-40 text-foreground">{row.label}</span>
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
                       <div className={cn('h-full rounded-full', row.color)} style={{ width: `${pct}%` }} />
                     </div>
-                    <span className="w-8 text-right font-mono text-[11px] text-[#64748B]">{row.count}</span>
+                    <span className="w-8 text-right font-mono text-[11px] text-muted-foreground">{row.count}</span>
                   </div>
                 )
               })}
@@ -294,18 +295,18 @@ export function Overview({
           <div className="flex h-full flex-col justify-between gap-4 p-5">
             <div className="space-y-3">
               <div className="flex items-center justify-between text-xs">
-                <span className="inline-flex items-center gap-2 font-medium text-[#0F172A]">
+                <span className="inline-flex items-center gap-2 font-medium text-foreground">
                   <ListChecks className="size-4 text-[#1D4ED8]" aria-hidden="true" />
                   Checklist completion
                 </span>
-                <span className="font-mono text-[#0B1F3A]">
+                <span className="font-mono text-foreground">
                   {completedDeliverables}/{deliverables.length} done ({pendingDeliverables} pending)
                 </span>
               </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
+              <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
                 <div className="h-full rounded-full bg-[#1D4ED8] transition-all" style={{ width: `${deliverablesPct}%` }} />
               </div>
-              <p className="text-xs text-[#64748B]">
+              <p className="text-xs text-muted-foreground">
                 Tracks confirmed deliverables and manually added tasks separately from requirement confirmation.
               </p>
             </div>
@@ -336,8 +337,8 @@ export function Overview({
                 {highQuestions.slice(0, 3).map((q) => (
                   <li key={q.id} className="flex items-start justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
                     <div className="space-y-1">
-                      <p className="font-medium text-[#0F172A]">{q.question}</p>
-                      <p className="font-mono text-[10px] text-[#64748B]">
+                      <p className="font-medium text-foreground">{q.question}</p>
+                      <p className="font-mono text-[10px] text-muted-foreground">
                         Priority {q.priority_score}/9 {q.linked_item_id ? `· ${q.linked_item_id}` : ''}
                       </p>
                     </div>
@@ -366,7 +367,7 @@ export function Overview({
               <ul className="divide-y divide-[#E2E8F0] text-xs">
                 {analysis.contradictions.slice(0, 3).map((c) => (
                   <li key={c.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
-                    <span className="inline-flex items-center gap-2 font-medium text-[#0F172A]">
+                    <span className="inline-flex items-center gap-2 font-medium text-foreground">
                       <GitCompareArrows className="size-3.5 text-[#7A2CC0]" aria-hidden="true" />
                       {c.topic}
                     </span>
@@ -394,11 +395,11 @@ export function Overview({
                 const pct = total > 0 ? Math.round((count / total) * 100) : 0
                 return (
                   <div key={cat} className="flex items-center gap-3">
-                    <span className="w-36 truncate text-[#0F172A]">{cat}</span>
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#F1F5F9]">
+                    <span className="w-36 truncate text-foreground">{cat}</span>
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
                       <div className="h-full rounded-full bg-[#0B1F3A]" style={{ width: `${pct}%` }} />
                     </div>
-                    <span className="w-8 text-right font-mono text-[11px] text-[#64748B]">{count}</span>
+                    <span className="w-8 text-right font-mono text-[11px] text-muted-foreground">{count}</span>
                   </div>
                 )
               })}
@@ -411,7 +412,7 @@ export function Overview({
           className={categoryCounts.length > 0 ? 'lg:col-span-6' : 'lg:col-span-12'}
         >
           <div className="flex flex-col justify-between gap-4 p-5">
-            <p className="text-sm leading-relaxed text-[#64748B]">
+            <p className="text-sm leading-relaxed text-muted-foreground">
               {analysis.contradictions.length > 0
                 ? `Resolve ${analysis.contradictions.length} contradiction(s) and ${unresolvedCount} unclear/missing items before estimating.`
                 : unresolvedCount > 0

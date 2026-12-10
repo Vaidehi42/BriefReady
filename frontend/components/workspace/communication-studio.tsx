@@ -221,10 +221,10 @@ export function CommunicationStudio({
   return (
     <div className="flex flex-col gap-5">
       {/* Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#E2E8F0] bg-white p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4">
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
-            <label htmlFor="comm-template" className="text-xs font-medium text-[#64748B]">Template</label>
+            <label htmlFor="comm-template" className="text-xs font-medium text-muted-foreground">Template</label>
             <select
               id="comm-template"
               value={template}
@@ -233,7 +233,7 @@ export function CommunicationStudio({
                 setTemplate(t)
                 regenerate(t, tone)
               }}
-              className="h-8 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-xs text-[#0F172A]"
+              className="h-8 rounded-md border border-border bg-input px-2.5 text-xs text-foreground"
             >
               {TEMPLATES.map((t) => (
                 <option key={t.id} value={t.id}>{t.label}</option>
@@ -242,7 +242,7 @@ export function CommunicationStudio({
           </div>
 
           <div className="flex items-center gap-2">
-            <label htmlFor="comm-tone" className="text-xs font-medium text-[#64748B]">Tone</label>
+            <label htmlFor="comm-tone" className="text-xs font-medium text-muted-foreground">Tone</label>
             <select
               id="comm-tone"
               value={tone}
@@ -251,7 +251,7 @@ export function CommunicationStudio({
                 setTone(tn)
                 regenerate(template, tn)
               }}
-              className="h-8 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-xs text-[#0F172A]"
+              className="h-8 rounded-md border border-border bg-input px-2.5 text-xs text-foreground"
             >
               <option value="professional">Professional</option>
               <option value="friendly">Friendly</option>
@@ -283,49 +283,49 @@ export function CommunicationStudio({
       </div>
 
       {gmailNotice && (
-        <p role="status" className="rounded-md border border-[#1D4ED8]/30 bg-[#DBEAFE]/50 px-3.5 py-2 text-xs text-[#0B1F3A]">
+        <p role="status" className="rounded-md border border-[#1D4ED8]/30 bg-[#DBEAFE]/50 px-3.5 py-2 text-xs text-foreground">
           {gmailNotice}
         </p>
       )}
 
       {/* Email Composer */}
-      <div className="space-y-3 rounded-lg border border-[#E2E8F0] bg-white p-5">
+      <div className="space-y-3 rounded-lg border border-border bg-card p-5">
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1">
-            <label htmlFor="comm-to" className="text-xs font-medium text-[#64748B]">Recipient email (optional)</label>
+            <label htmlFor="comm-to" className="text-xs font-medium text-muted-foreground">Recipient email (optional)</label>
             <input
               id="comm-to"
               type="email"
               value={recipient}
               onChange={(e) => setRecipient(e.target.value)}
               placeholder="client@company.com"
-              className="h-9 w-full rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+              className="h-9 w-full rounded-md border border-border bg-input px-3 text-sm text-foreground focus:border-[#1D4ED8] focus:bg-card focus:outline-none"
             />
           </div>
           <div className="space-y-1">
-            <label htmlFor="comm-subject" className="text-xs font-medium text-[#64748B]">Subject</label>
+            <label htmlFor="comm-subject" className="text-xs font-medium text-muted-foreground">Subject</label>
             <input
               id="comm-subject"
               type="text"
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
-              className="h-9 w-full rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+              className="h-9 w-full rounded-md border border-border bg-input px-3 text-sm text-foreground focus:border-[#1D4ED8] focus:bg-card focus:outline-none"
             />
           </div>
         </div>
 
         <div className="space-y-1">
-          <label htmlFor="comm-body" className="text-xs font-medium text-[#64748B]">Message body</label>
+          <label htmlFor="comm-body" className="text-xs font-medium text-muted-foreground">Message body</label>
           <textarea
             id="comm-body"
             rows={14}
             value={body}
             onChange={(e) => setBody(e.target.value)}
-            className="w-full rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-sm leading-relaxed text-[#0F172A] focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+            className="w-full rounded-md border border-border bg-input p-3.5 text-sm leading-relaxed text-foreground focus:border-[#1D4ED8] focus:bg-card focus:outline-none"
           />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E8F0] pt-3 text-xs text-[#64748B]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
           <span>Tip: Download your PDF brief from Reports &amp; Exports to attach it manually in Gmail.</span>
           <button type="button" onClick={onOpenQuestions} className="font-medium text-[#1D4ED8] hover:underline">
             Log client reply in Clarification Questions →

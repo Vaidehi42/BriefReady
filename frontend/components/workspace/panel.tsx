@@ -54,8 +54,8 @@ export function ToolbarButton({
       className={cn(
         'inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium transition-colors active:translate-y-px',
         variant === 'primary'
-          ? 'bg-navy text-primary-foreground hover:bg-primary'
-          : 'border border-border bg-card text-foreground shadow-hairline hover:border-primary/30 hover:text-primary',
+          ? 'bg-navy text-primary-foreground hover:bg-primary dark:bg-primary dark:hover:bg-primary/90'
+          : 'border border-border bg-card text-foreground shadow-hairline hover:bg-accent',
         className,
       )}
       {...rest}

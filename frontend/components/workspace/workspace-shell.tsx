@@ -21,6 +21,7 @@ import {
   Mail,
   Menu,
   MessageSquareText,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   Pencil,
@@ -30,6 +31,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sliders,
+  Sun,
   Trash2,
   User,
   X,
@@ -61,8 +63,17 @@ import {
   resetDemoProjects,
   restoreProject,
   updateProject,
+  upsertSampleProject,
 } from '@/lib/project-service'
-import { clearHistory, deleteReview, loadHistory, saveReview, type SavedReview } from '@/lib/history'
+import {
+  clearHistory,
+  deleteReview,
+  listProjectActivity,
+  loadHistory,
+  recordActivity,
+  saveReview,
+  type SavedReview,
+} from '@/lib/history'
 import { deriveProjectMetadata, type ProjectMetadata } from '@/lib/project-meta'
 import { segmentSource } from '@/lib/highlight'
 import { STATUS_META, STATUS_ORDER } from '@/lib/status'
@@ -76,7 +87,8 @@ import { ExportCentre } from './export-centre'
 import { MyProjects } from './my-projects'
 import { NewAnalysisView } from './new-analysis-view'
 import { Overview } from './overview'
-import { AccountSettingsView, PreferencesView, ProfileView } from './profile-views'
+import { ProfileView, PreferencesView, AccountSettingsView } from './profile-views'
+import { ProjectHistory } from './project-history'
 import { Questions } from './questions'
 import { RequirementReview } from './requirement-review'
 import { ScopeChanges } from './scope-changes'
@@ -103,6 +115,14 @@ export type WorkflowTab =
   | 'account'
 
 export type ViewId = WorkflowTab
+
+const INSPECTOR_ALLOWED_TABS = new Set<WorkflowTab>([
+  'overview',
+  'requirements',
+  'verification',
+  'questions',
+  'brief',
+])
 
 const TAB_META: Record<WorkflowTab, { title: string; subtitle: string }> = {
   projects: {
@@ -215,6 +235,7 @@ export function WorkspaceShell() {
   const [projects, setProjects] = useState<Project[]>([])
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
   const [tab, setTab] = useState<WorkflowTab>('overview')
+  const [darkMode, setDarkMode] = useState(false)
   const [mode, setMode] = useState<AnalysisMode>('deterministic')
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
@@ -244,9 +265,10 @@ export function WorkspaceShell() {
   const [examples, setExamples] = useState<Array<{ label: string; text: string }>>([])
 
   const applyResult = useCallback(
-    (data: AnalyzeResponse, saveToHistory = true, overrideName?: string) => {
+    (data: AnalyzeResponse, saveToHistory = true, overrideName?: string, createNewProject = true) => {
       const r = getReadiness(data)
       const meta = deriveProjectMetadata(data, {
+        id: createNewProject ? undefined : 'sample-demo',
         overrideName: overrideName || undefined,
         readinessLabel: r.label,
       })
@@ -266,30 +288,51 @@ export function WorkspaceShell() {
       })
       setSelectedQuestionIds(qMap)
       setClarificationLog([])
+      setSelectedReqId(null)
 
-      const newId = `rev-${Date.now()}`
-      setReviewId(newId)
-      const proj = createProjectFromAnalysis({
-        ownerId: session.user.id,
-        analysis: data,
-        overrideName: overrideName || undefined,
-        readinessLabel: r.label,
-        deliverables: initialDeliverables,
-      })
-      setProjects(listProjects(session.user.id, true))
-      setProjectMeta((prev) => (prev ? { ...prev, id: proj.id } : prev))
-      if (saveToHistory && !privateSession) {
-        const updated = saveReview({
-          id: newId,
-          title: data.brief?.title || 'Untitled request',
-          savedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      if (createNewProject) {
+        const newId = `rev-${Date.now()}`
+        setReviewId(newId)
+        const proj = createProjectFromAnalysis({
+          ownerId: session.user.id,
           analysis: data,
-          customDeliverables: initialDeliverables,
+          overrideName: overrideName || undefined,
+          readinessLabel: r.label,
+          deliverables: initialDeliverables,
         })
-        setHistory(updated)
+        setProjects(listProjects(session.user.id, true))
+        setProjectMeta((prev) => (prev ? { ...prev, id: proj.id } : prev))
+        recordActivity({
+          id: `act-${Date.now()}`,
+          projectId: proj.id,
+          type: 'analysis',
+          title: 'Initial project analysis',
+          description: `Extracted ${data.items.length} requirements (${data.contradictions.length} contradictions, ${data.questions.length} questions).`,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          version: 1,
+        })
+        if (saveToHistory && !privateSession) {
+          const updated = saveReview({
+            id: newId,
+            title: data.brief?.title || 'Untitled request',
+            savedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            analysis: data,
+            customDeliverables: initialDeliverables,
+          })
+          setHistory(updated)
+        }
+      } else {
+        setReviewId('sample-demo')
+        upsertSampleProject({
+          ownerId: session.user.id,
+          analysis: data,
+          readinessLabel: r.label,
+          deliverables: initialDeliverables,
+        })
+        setProjects(listProjects(session.user.id, true))
       }
     },
-    [privateSession],
+    [privateSession, session.user.id],
   )
 
   const loadSample = useCallback(
@@ -299,10 +342,10 @@ export function WorkspaceShell() {
       try {
         if (targetMode === 'deterministic') {
           const data = getDeterministicSample()
-          applyResult(data, false)
+          applyResult(data, false, undefined, false)
         } else {
           const data = await fetchSample()
-          applyResult({ ...data, analysis_mode: 'ai' }, false)
+          applyResult({ ...data, analysis_mode: 'ai' }, false, undefined, false)
         }
       } catch (err) {
         const msg = err instanceof ApiError ? err.detail : 'Failed to load sample analysis.'
@@ -321,7 +364,7 @@ export function WorkspaceShell() {
   }, [loadSample])
 
   useEffect(() => {
-    if (!analysis || privateSession) return
+    if (!analysis || privateSession || reviewId === 'sample-demo') return
     const updated = saveReview({
       id: reviewId,
       title: analysis.brief?.title || 'Untitled request',
@@ -417,17 +460,17 @@ export function WorkspaceShell() {
     { id: 'scope-changes', label: 'Scope Changes', icon: GitCompareArrows, group: 'Project Intelligence' },
     { id: 'communication', label: 'Client Communication', icon: Mail, group: 'Output' },
     { id: 'exports', label: 'Reports & Exports', icon: Download, group: 'Output' },
-    { id: 'history', label: 'Review History', icon: History, count: history.length || undefined, group: 'Output' },
+    { id: 'history', label: 'Activity & History', icon: History, group: 'Output' },
   ]
 
   const readiness = analysis ? getReadiness(analysis) : null
 
   const selectTab = (next: WorkflowTab) => {
     setTab(next)
-    if (next === 'new-analysis' || next === 'overview') {
-      setSourceOpen(false)
-    } else if (next === 'requirements' || next === 'evidence') {
+    if (next === 'requirements') {
       setSourceOpen(true)
+    } else {
+      setSourceOpen(false)
     }
     setMobileNavOpen(false)
   }
@@ -621,11 +664,11 @@ export function WorkspaceShell() {
   )
 
   return (
-    <div className="light flex min-h-svh bg-[#F5F7FB] text-[#18212F]">
+    <div className={cn('flex min-h-svh bg-background text-foreground', darkMode ? 'dark' : 'light')}>
       {/* Persistent Left Sidebar (Desktop) */}
       <aside
         className={cn(
-          'sticky top-0 hidden h-svh shrink-0 bg-[#0B1F3A] text-white transition-[width] duration-200 lg:block',
+          'sticky top-0 hidden h-svh shrink-0 border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-200 lg:block',
           sidebarCollapsed ? 'w-16' : 'w-[240px]',
         )}
       >
@@ -657,30 +700,39 @@ export function WorkspaceShell() {
 
       {/* Main Content + Header */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-[#E1E6EE] bg-white px-4 py-2.5 md:px-6">
+        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-2.5 md:px-6">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
               aria-label="Open navigation"
-              className="inline-flex size-8 items-center justify-center rounded-md border border-[#E1E6EE] text-[#18212F] lg:hidden"
+              className="inline-flex size-8 items-center justify-center rounded-md border border-border text-foreground lg:hidden"
             >
               <Menu className="size-4" aria-hidden="true" />
             </button>
             <div className="min-w-0">
-              <p className="flex items-center gap-1.5 text-xs text-[#64748B]">
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <span className="truncate max-w-[200px] sm:max-w-xs">{projectMeta?.name || 'BriefReady'}</span>
                 <span aria-hidden="true">/</span>
-                <span className="text-[#0F172A]">{TAB_META[tab].title}</span>
+                <span className="text-foreground">{TAB_META[tab].title}</span>
               </p>
-              <h1 className="truncate text-lg font-semibold tracking-tight text-[#0B1F3A]">{TAB_META[tab].title}</h1>
+              <h1 className="truncate text-lg font-semibold tracking-tight text-foreground">{TAB_META[tab].title}</h1>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setDarkMode((d) => !d)}
+              aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+              className="inline-flex size-8 items-center justify-center rounded-md border border-border bg-card text-foreground hover:bg-accent"
+            >
+              {darkMode ? <Sun className="size-3.5" aria-hidden="true" /> : <Moon className="size-3.5" aria-hidden="true" />}
+            </button>
             <Link
               href="/"
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#E1E6EE] bg-white px-2.5 text-xs font-medium text-[#18212F] hover:bg-[#EDF1FF]"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground hover:bg-accent"
             >
               <ArrowLeft className="size-3.5" aria-hidden="true" />
               Back to site
@@ -692,20 +744,22 @@ export function WorkspaceShell() {
               id="analysis-mode"
               value={mode}
               onChange={(e) => setMode(e.target.value as AnalysisMode)}
-              className="h-8 rounded-md border border-[#E1E6EE] bg-[#F5F7FB] px-2.5 text-xs font-medium text-[#18212F] focus:border-[#3B5BDB] focus:outline-none"
+              className="h-8 rounded-md border border-border bg-input px-2.5 text-xs font-medium text-foreground focus:border-[#3B5BDB] focus:outline-none"
             >
-              <option value="deterministic">Deterministic (Offline)</option>
-              <option value="ai">AI-Assisted (FastAPI)</option>
+              <option value="deterministic">Offline Analysis (Deterministic)</option>
+              <option value="ai">Smart Analysis (AI-Assisted FastAPI)</option>
             </select>
 
-            <button
-              type="button"
-              onClick={() => setSourceOpen((o) => !o)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#E1E6EE] bg-white px-2.5 text-xs font-medium text-[#18212F] hover:bg-[#EDF1FF]"
-            >
-              {sourceOpen ? <PanelLeftClose className="size-3.5 rotate-180" aria-hidden="true" /> : <PanelLeftOpen className="size-3.5 rotate-180" aria-hidden="true" />}
-              <span>{sourceOpen ? 'Hide inspector' : 'Show inspector'}</span>
-            </button>
+            {INSPECTOR_ALLOWED_TABS.has(tab) && (
+              <button
+                type="button"
+                onClick={() => setSourceOpen((o) => !o)}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground hover:bg-accent"
+              >
+                {sourceOpen ? <PanelLeftClose className="size-3.5 rotate-180" aria-hidden="true" /> : <PanelLeftOpen className="size-3.5 rotate-180" aria-hidden="true" />}
+                <span>{sourceOpen ? 'Hide inspector' : 'Show inspector'}</span>
+              </button>
+            )}
           </div>
         </header>
 
@@ -731,27 +785,28 @@ export function WorkspaceShell() {
           {/* Centre Region — Main Workspace */}
           <main className="flex min-w-0 flex-1 flex-col gap-5">
             {loading ? (
-              <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-[#E1E6EE] bg-white py-20 text-center">
+              <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-border bg-card py-20 text-center">
                 <Loader2 className="size-6 animate-spin text-[#3B5BDB]" aria-hidden="true" />
-                <p className="text-sm font-medium text-[#0B1F3A]">Loading requirement review...</p>
+                <p className="text-sm font-medium text-foreground">Loading requirement review...</p>
               </div>
             ) : !analysis ? (
-              <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-[#E1E6EE] bg-white px-6 py-16 text-center">
-                <p className="text-sm font-medium text-[#0B1F3A]">No analysis loaded</p>
-                <p className="text-xs text-[#5D6B7E]">Paste a client request and click &ldquo;Review this request&rdquo;.</p>
+              <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-border bg-card px-6 py-16 text-center">
+                <p className="text-sm font-medium text-foreground">No analysis loaded</p>
+                <p className="text-xs text-muted-foreground">Paste a client request and click &ldquo;Review this request&rdquo;.</p>
               </div>
             ) : (
               <>
                 {tab !== 'overview' && tab !== 'new-analysis' && tab !== 'projects' && (
-                  <div className="border-b border-[#E1E6EE] pb-3">
-                    <h2 className="text-[22px] font-semibold tracking-tight text-[#0B1F3A]">{TAB_META[tab].title}</h2>
-                    <p className="mt-0.5 text-sm text-[#5D6B7E]">{TAB_META[tab].subtitle}</p>
+                  <div className="border-b border-border pb-3">
+                    <h2 className="text-[22px] font-semibold tracking-tight text-foreground">{TAB_META[tab].title}</h2>
+                    <p className="mt-0.5 text-sm text-muted-foreground">{TAB_META[tab].subtitle}</p>
                   </div>
                 )}
 
                 {tab === 'projects' && (
                   <MyProjects
                     projects={projects}
+                    activeProjectId={projectMeta?.id ?? null}
                     onOpenProject={(id) => {
                       const p = projects.find((x) => x.id === id)
                       if (!p) return
@@ -879,7 +934,7 @@ export function WorkspaceShell() {
                     />
                     {analysis.contradictions.length > 0 && (
                       <section className="flex flex-col gap-3">
-                        <h2 className="text-base font-semibold text-[#0B1F3A]">Detected contradictions</h2>
+                        <h2 className="text-base font-semibold text-foreground">Detected contradictions</h2>
                         <Contradictions contradictions={analysis.contradictions} />
                       </section>
                     )}
@@ -948,8 +1003,8 @@ export function WorkspaceShell() {
                 )}
 
                 {tab === 'readiness' && readiness && (
-                  <section className="rounded-lg border border-[#E1E6EE] bg-white p-5 shadow-hairline">
-                    <h2 className="text-base font-semibold text-[#0B1F3A]">Project Readiness</h2>
+                  <section className="rounded-lg border border-border bg-card p-5 shadow-hairline">
+                    <h2 className="text-base font-semibold text-foreground">Project Readiness</h2>
                     <div className={cn('mt-3 flex items-start gap-2.5 rounded-lg border px-4 py-3 text-xs', readiness.tone)}>
                       <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                       <div>
@@ -983,16 +1038,16 @@ export function WorkspaceShell() {
                 )}
 
                 {tab === 'history' && (
-                  <section className="rounded-lg border border-[#E1E6EE] bg-white p-5 shadow-hairline">
+                  <section className="rounded-lg border border-border bg-card p-5 shadow-hairline">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <h2 className="text-base font-semibold text-[#0B1F3A]">Review History</h2>
-                        <p className="text-xs text-[#5D6B7E]">
+                        <h2 className="text-base font-semibold text-foreground">Review History</h2>
+                        <p className="text-xs text-muted-foreground">
                           Saved locally in this browser. AI-assisted mode sends request text to the FastAPI backend.
                         </p>
                       </div>
                       <div className="flex items-center gap-3">
-                        <label className="inline-flex items-center gap-1.5 text-xs text-[#18212F]">
+                        <label className="inline-flex items-center gap-1.5 text-xs text-foreground">
                           <input
                             type="checkbox"
                             checked={privateSession}
@@ -1016,13 +1071,13 @@ export function WorkspaceShell() {
                       </div>
                     </div>
                     {history.length === 0 ? (
-                      <p className="mt-4 text-xs text-[#5D6B7E]">No saved reviews yet.</p>
+                      <p className="mt-4 text-xs text-muted-foreground">No saved reviews yet.</p>
                     ) : (
                       <ul className="mt-4 grid gap-2 sm:grid-cols-2">
                         {history.map((item) => (
                           <li
                             key={item.id}
-                            className="flex items-center justify-between gap-2 rounded-md border border-[#E1E6EE] bg-[#F5F7FB] px-3 py-2 text-xs"
+                            className="flex items-center justify-between gap-2 rounded-md border border-border bg-input px-3 py-2 text-xs"
                           >
                             <button
                               type="button"
@@ -1034,14 +1089,14 @@ export function WorkspaceShell() {
                               }}
                               className="min-w-0 flex-1 text-left"
                             >
-                              <p className="truncate font-medium text-[#0B1F3A]">{item.title}</p>
-                              <p className="text-[10px] text-[#5D6B7E]">Saved {item.savedAt}</p>
+                              <p className="truncate font-medium text-foreground">{item.title}</p>
+                              <p className="text-[10px] text-muted-foreground">Saved {item.savedAt}</p>
                             </button>
                             <button
                               type="button"
                               aria-label={`Delete ${item.title}`}
                               onClick={() => setHistory(deleteReview(item.id))}
-                              className="text-[#5D6B7E] hover:text-[#B4233A]"
+                              className="text-muted-foreground hover:text-[#B4233A]"
                             >
                               <Trash2 className="size-3.5" aria-hidden="true" />
                             </button>
@@ -1056,16 +1111,16 @@ export function WorkspaceShell() {
           </main>
 
           {/* Right Region — Contextual Inspector */}
-          {sourceOpen && (
+          {INSPECTOR_ALLOWED_TABS.has(tab) && sourceOpen && (
             <aside aria-label="Contextual inspector" className="flex w-full shrink-0 flex-col gap-4 lg:sticky lg:top-[4.25rem] lg:w-[360px]">
               {analysis && !isEditingRequest ? (
-                <div className="flex flex-col gap-3 rounded-lg border border-[#E2E8F0] bg-white p-4">
-                  <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] pb-2.5">
-                    <span className="text-xs font-semibold text-[#0B1F3A]">Original client request</span>
+                <div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
+                  <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
+                    <span className="text-xs font-semibold text-foreground">Original client request</span>
                     <button
                       type="button"
                       onClick={() => setIsEditingRequest(true)}
-                      className="inline-flex h-7 items-center gap-1 rounded border border-[#E2E8F0] bg-[#F8FAFC] px-2 text-[11px] font-medium text-[#0F172A] hover:bg-[#DBEAFE]/50"
+                      className="inline-flex h-7 items-center gap-1 rounded border border-border bg-secondary px-2 text-[11px] font-medium text-foreground hover:bg-accent"
                     >
                       <Pencil className="size-3" aria-hidden="true" />
                       Edit request
@@ -1073,17 +1128,17 @@ export function WorkspaceShell() {
                   </div>
 
                   {/* Compact status legend */}
-                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#64748B]">
+                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="h-2.5 w-3.5 rounded-[2px] bg-[#A3F75B]" aria-hidden="true" />
+                      <span className="h-2.5 w-3.5 rounded-[2px] bg-[#A7E8AC]" aria-hidden="true" />
                       Confirmed
                     </span>
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="h-2.5 w-3.5 rounded-[2px] bg-[#FFEB3B]" aria-hidden="true" />
+                      <span className="h-2.5 w-3.5 rounded-[2px] bg-[#F5DE80]" aria-hidden="true" />
                       Unclear
                     </span>
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="h-2.5 w-3.5 rounded-[2px] bg-[#FF879D]" aria-hidden="true" />
+                      <span className="h-2.5 w-3.5 rounded-[2px] bg-[#F2A4BC]" aria-hidden="true" />
                       Contradiction
                     </span>
                   </div>
@@ -1091,7 +1146,7 @@ export function WorkspaceShell() {
                   {/* Read-only highlighted source document */}
                   <div
                     ref={inspectorSourceRef}
-                    className="max-h-[46svh] overflow-y-auto rounded-md border border-[#E2E8F0] bg-white p-4 text-[13px] leading-8 text-[#0F172A]"
+                    className="max-h-[46svh] overflow-y-auto rounded-md border border-border bg-input p-4 text-[13px] leading-8 text-foreground"
                   >
                     <p className="whitespace-pre-wrap">
                       {inspectorSegments.map((seg, idx) => {
@@ -1136,13 +1191,13 @@ export function WorkspaceShell() {
                     handleAnalyze(e)
                     setIsEditingRequest(false)
                   }}
-                  className="flex flex-col gap-3 rounded-lg border border-[#E2E8F0] bg-white p-4"
+                  className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <label htmlFor="request-input" className="text-xs font-semibold text-[#0B1F3A]">
+                    <label htmlFor="request-input" className="text-xs font-semibold text-foreground">
                       Original client request
                     </label>
-                    <span className="font-mono text-[11px] text-[#64748B]">{draftText.length} / 4000</span>
+                    <span className="font-mono text-[11px] text-muted-foreground">{draftText.length} / 4000</span>
                   </div>
                   <textarea
                     id="request-input"
@@ -1150,7 +1205,7 @@ export function WorkspaceShell() {
                     value={draftText}
                     onChange={(e) => setDraftText(e.target.value)}
                     placeholder="Paste the client email or chat message here..."
-                    className="w-full rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-[13px] leading-relaxed text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+                    className="w-full rounded-md border border-border bg-input p-3 text-[13px] leading-relaxed text-foreground placeholder:text-muted-foreground focus:border-[#1D4ED8] focus:bg-card focus:outline-none"
                   />
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
@@ -1161,7 +1216,7 @@ export function WorkspaceShell() {
                           setIsEditingRequest(false)
                         }}
                         disabled={loading || analyzing}
-                        className="inline-flex h-8 items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2.5 text-xs font-medium text-[#0F172A] hover:bg-[#DBEAFE]/40"
+                        className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground hover:bg-accent"
                       >
                         <RotateCcw className="size-3" aria-hidden="true" />
                         Sample
@@ -1169,7 +1224,7 @@ export function WorkspaceShell() {
                       <button
                         type="button"
                         onClick={() => setDraftText('')}
-                        className="inline-flex h-8 items-center rounded-md border border-[#E2E8F0] bg-white px-2.5 text-xs text-[#64748B] hover:text-[#0F172A]"
+                        className="inline-flex h-8 items-center rounded-md border border-border bg-card px-2.5 text-xs text-muted-foreground hover:text-foreground"
                       >
                         Clear
                       </button>
@@ -1177,7 +1232,7 @@ export function WorkspaceShell() {
                         <button
                           type="button"
                           onClick={() => setIsEditingRequest(false)}
-                          className="inline-flex h-8 items-center rounded-md px-2 text-xs text-[#64748B] hover:text-[#0F172A]"
+                          className="inline-flex h-8 items-center rounded-md px-2 text-xs text-muted-foreground hover:text-foreground"
                         >
                           Cancel
                         </button>
@@ -1194,15 +1249,15 @@ export function WorkspaceShell() {
                   </div>
 
                   {examples.length > 0 && (
-                    <div className="border-t border-[#E2E8F0] pt-2.5">
-                      <p className="mb-1.5 text-[11px] font-medium text-[#64748B]">Example requests:</p>
+                    <div className="border-t border-border pt-2.5">
+                      <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">Example requests:</p>
                       <div className="flex flex-wrap gap-1.5">
                         {examples.map((ex, idx) => (
                           <button
                             key={idx}
                             type="button"
                             onClick={() => setDraftText(ex.text)}
-                            className="rounded border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 text-[11px] text-[#0F172A] hover:border-[#1D4ED8] hover:bg-[#DBEAFE]/40"
+                            className="rounded border border-border bg-input px-2 py-1 text-[11px] text-foreground hover:border-[#1D4ED8] hover:bg-accent"
                           >
                             {ex.label}
                           </button>
@@ -1217,18 +1272,18 @@ export function WorkspaceShell() {
                 const sel = analysis.items.find((i) => i.id === selectedReqId)
                 if (!sel) return null
                 return (
-                  <div className="rounded-lg border border-[#E2E8F0] bg-white p-4 text-xs">
+                  <div className="rounded-lg border border-border bg-card p-4 text-xs">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[11px] text-[#64748B]">{sel.id} · {sel.category}</span>
+                      <span className="font-mono text-[11px] text-muted-foreground">{sel.id} · {sel.category}</span>
                       <span className="rounded bg-[#DBEAFE] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#1D4ED8]">{sel.status}</span>
                     </div>
-                    <p className="mt-2 text-sm font-medium text-[#0F172A]">{sel.text}</p>
+                    <p className="mt-2 text-sm font-medium text-foreground">{sel.text}</p>
                     {sel.source_quote && (
-                      <p className="mt-2 rounded border border-[#E2E8F0] bg-[#F8FAFC] p-2 italic text-[#64748B]">
+                      <p className="mt-2 rounded border border-border bg-input p-2 italic text-muted-foreground">
                         &ldquo;{sel.source_quote}&rdquo;
                       </p>
                     )}
-                    {sel.reason && <p className="mt-2 text-[#64748B]">{sel.reason}</p>}
+                    {sel.reason && <p className="mt-2 text-muted-foreground">{sel.reason}</p>}
                     <button
                       type="button"
                       onClick={() => {
@@ -1244,9 +1299,9 @@ export function WorkspaceShell() {
               })()}
 
               {analysis && (
-                <div className="rounded-lg border border-[#E2E8F0] bg-white p-4 text-xs">
-                  <p className="font-semibold text-[#0B1F3A]">Context summary</p>
-                  <dl className="mt-2 space-y-1.5 text-[#5D6B7E]">
+                <div className="rounded-lg border border-border bg-card p-4 text-xs">
+                  <p className="font-semibold text-foreground">Context summary</p>
+                  <dl className="mt-2 space-y-1.5 text-muted-foreground">
                     <div className="flex justify-between">
                       <dt>Confirmed</dt>
                       <dd className="font-mono font-medium text-[#1F8A4C]">

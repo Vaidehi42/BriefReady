@@ -53,25 +53,25 @@ export function RequirementReview({
       {/* Toolbar: Search + Status + Category */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="relative min-w-[220px] flex-1 max-w-sm">
-          <Search className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-[#64748B]" aria-hidden="true" />
+          <Search className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-muted-foreground" aria-hidden="true" />
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search requirements or quotes..."
             aria-label="Search requirements"
-            className="h-8 w-full rounded-md border border-[#E2E8F0] bg-white pl-8 pr-3 text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#1D4ED8] focus:outline-none"
+            className="h-8 w-full rounded-md border border-border bg-card pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus:border-[#1D4ED8] focus:outline-none"
           />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-md border border-[#E2E8F0] bg-white p-0.5" role="group" aria-label="Filter by status">
+          <div className="inline-flex rounded-md border border-border bg-card p-0.5" role="group" aria-label="Filter by status">
             <button
               type="button"
               onClick={() => setStatusFilter('all')}
               className={cn(
                 'rounded px-2 py-1 text-[11px] font-medium transition-colors',
-                statusFilter === 'all' ? 'bg-[#0B1F3A] text-white' : 'text-[#64748B] hover:text-[#0F172A]',
+                statusFilter === 'all' ? 'bg-[#0B1F3A] text-white' : 'text-muted-foreground hover:text-foreground',
               )}
             >
               All ({items.length})
@@ -83,7 +83,7 @@ export function RequirementReview({
                 onClick={() => setStatusFilter(s)}
                 className={cn(
                   'rounded px-2 py-1 text-[11px] font-medium transition-colors',
-                  statusFilter === s ? 'bg-[#0B1F3A] text-white' : 'text-[#64748B] hover:text-[#0F172A]',
+                  statusFilter === s ? 'bg-[#0B1F3A] text-white' : 'text-muted-foreground hover:text-foreground',
                 )}
               >
                 {STATUS_META[s].label}
@@ -95,7 +95,7 @@ export function RequirementReview({
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
             aria-label="Filter by category"
-            className="h-8 rounded-md border border-[#E2E8F0] bg-white px-2 text-[11px] font-medium text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none"
+            className="h-8 rounded-md border border-border bg-card px-2 text-[11px] font-medium text-foreground focus:border-[#1D4ED8] focus:outline-none"
           >
             <option value="all">All categories</option>
             {categories.map((cat) => (
@@ -108,11 +108,11 @@ export function RequirementReview({
       </div>
 
       {/* Compact Data Table */}
-      <div className="overflow-hidden rounded-lg border border-[#E2E8F0] bg-white">
+      <div className="overflow-hidden rounded-lg border border-border bg-card">
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
             <thead>
-              <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-medium text-[#64748B]">
+              <tr className="border-b border-border bg-input text-[11px] font-medium text-muted-foreground">
                 <th className="w-14 px-3 py-2">ID</th>
                 <th className="px-3 py-2">Requirement</th>
                 <th className="w-36 px-3 py-2">Category</th>
@@ -123,7 +123,7 @@ export function RequirementReview({
             <tbody ref={tableRef} className="divide-y divide-[#E2E8F0]">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-10 text-center text-xs text-[#64748B]">
+                  <td colSpan={5} className="px-4 py-10 text-center text-xs text-muted-foreground">
                     No requirements match the current filters.
                   </td>
                 </tr>
@@ -137,16 +137,16 @@ export function RequirementReview({
                       onClick={() => onSelect(item.id)}
                       className={cn(
                         'cursor-pointer transition-colors',
-                        active ? 'bg-[#DBEAFE]/45' : 'hover:bg-[#F8FAFC]',
+                        active ? 'bg-[#DBEAFE]/45' : 'hover:bg-input',
                       )}
                     >
-                      <td className="px-3 py-2.5 font-mono text-[11px] text-[#64748B]">{item.id}</td>
-                      <td className="px-3 py-2.5 font-medium text-[#0F172A]">{item.text}</td>
-                      <td className="px-3 py-2.5 text-[#64748B]">{item.category}</td>
+                      <td className="px-3 py-2.5 font-mono text-[11px] text-muted-foreground">{item.id}</td>
+                      <td className="px-3 py-2.5 font-medium text-foreground">{item.text}</td>
+                      <td className="px-3 py-2.5 text-muted-foreground">{item.category}</td>
                       <td className="px-3 py-2.5">
                         <StatusBadge status={normalizeStatus(item.status)} />
                       </td>
-                      <td className="hidden max-w-xs truncate px-3 py-2.5 text-[#64748B] md:table-cell">
+                      <td className="hidden max-w-xs truncate px-3 py-2.5 text-muted-foreground md:table-cell">
                         {item.source_quote ? `“${item.source_quote}”` : item.reason || '—'}
                       </td>
                     </tr>

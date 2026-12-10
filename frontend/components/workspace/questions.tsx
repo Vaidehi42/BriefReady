@@ -118,7 +118,7 @@ export function Questions({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         {/* Segmented control: Technical | Client-friendly */}
         <div className="flex flex-wrap items-center gap-3">
-          <div role="tablist" aria-label="Question wording mode" className="inline-flex rounded-md border border-[#E1E6EE] bg-white p-0.5">
+          <div role="tablist" aria-label="Question wording mode" className="inline-flex rounded-md border border-border bg-card p-0.5">
             {(
               [
                 ['technical', 'Technical'],
@@ -133,7 +133,7 @@ export function Questions({
                 onClick={() => setWordingMode(id)}
                 className={cn(
                   'rounded-[5px] px-3 py-1 text-xs font-medium transition-colors',
-                  wordingMode === id ? 'bg-[#0B1F3A] text-white' : 'text-[#5D6B7E] hover:text-[#18212F]',
+                  wordingMode === id ? 'bg-[#0B1F3A] text-white' : 'text-muted-foreground hover:text-foreground',
                 )}
               >
                 {label}
@@ -141,7 +141,7 @@ export function Questions({
             ))}
           </div>
 
-          <div className="inline-flex rounded-md border border-[#E1E6EE] bg-white p-0.5" role="group" aria-label="Filter by priority">
+          <div className="inline-flex rounded-md border border-border bg-card p-0.5" role="group" aria-label="Filter by priority">
             {(['all', 'P1', 'P2', 'P3'] as const).map((p) => (
               <button
                 key={p}
@@ -149,7 +149,7 @@ export function Questions({
                 onClick={() => setPriorityFilter(p)}
                 className={cn(
                   'rounded-[5px] px-2.5 py-1 text-xs font-medium transition-colors',
-                  priorityFilter === p ? 'bg-[#EDF1FF] text-[#3B5BDB]' : 'text-[#5D6B7E] hover:text-[#18212F]',
+                  priorityFilter === p ? 'bg-[#EDF1FF] text-[#3B5BDB]' : 'text-muted-foreground hover:text-foreground',
                 )}
               >
                 {p === 'all' ? 'All' : p}

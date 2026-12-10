@@ -136,7 +136,7 @@ export function BriefAssist({
     <section
       aria-label="BriefAssist product assistant"
       className={cn(
-        'fixed bottom-5 right-5 z-50 flex flex-col overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-2xl transition-all',
+        'fixed bottom-5 right-5 z-50 flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl transition-all',
         expanded ? 'h-[min(78svh,640px)] w-[min(92vw,520px)]' : 'h-[min(70svh,500px)] w-[min(92vw,380px)]',
       )}
     >
@@ -182,9 +182,9 @@ export function BriefAssist({
       </header>
 
       {/* Scrollable Conversation Area */}
-      <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto bg-[#F8FAFC] p-3.5 text-xs">
+      <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto bg-input p-3.5 text-xs">
         {messages.length === 0 && (
-          <div className="rounded-lg border border-[#E2E8F0] bg-white p-3 text-[#64748B]">
+          <div className="rounded-lg border border-border bg-card p-3 text-muted-foreground">
             Ask about your project readiness, evidence coverage, why a requirement was flagged, or how to use BriefReady.
           </div>
         )}
@@ -196,7 +196,7 @@ export function BriefAssist({
                 'max-w-[90%] rounded-lg px-3 py-2 leading-relaxed',
                 m.role === 'user'
                   ? 'bg-[#1D4ED8] text-white'
-                  : 'border border-[#E2E8F0] bg-white text-[#0F172A]',
+                  : 'border border-border bg-card text-foreground',
               )}
             >
               <p>{m.text}</p>
@@ -234,13 +234,13 @@ export function BriefAssist({
       </div>
 
       {/* Suggested Question Chips */}
-      <div className="flex flex-wrap gap-1.5 border-t border-[#E2E8F0] bg-white px-3 py-2">
+      <div className="flex flex-wrap gap-1.5 border-t border-border bg-card px-3 py-2">
         {suggestions.map((s) => (
           <button
             key={s}
             type="button"
             onClick={() => sendQuestion(s)}
-            className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 text-[11px] text-[#0F172A] hover:border-[#1D4ED8] hover:bg-[#DBEAFE]/40"
+            className="rounded-md border border-border bg-input px-2 py-1 text-[11px] text-foreground hover:border-[#1D4ED8] hover:bg-accent"
           >
             {s}
           </button>
@@ -253,7 +253,7 @@ export function BriefAssist({
           e.preventDefault()
           sendQuestion(input)
         }}
-        className="flex items-center gap-2 border-t border-[#E2E8F0] bg-white p-2.5"
+        className="flex items-center gap-2 border-t border-border bg-card p-2.5"
       >
         <input
           type="text"
@@ -261,7 +261,7 @@ export function BriefAssist({
           onChange={(e) => setInput(e.target.value)}
           placeholder="Ask BriefAssist..."
           aria-label="Ask BriefAssist"
-          className="h-8 flex-1 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+          className="h-8 flex-1 rounded-md border border-border bg-input px-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-[#1D4ED8] focus:bg-card focus:outline-none"
         />
         <button
           type="submit"

@@ -32,13 +32,13 @@ export function ProfileView({
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex items-center gap-4 rounded-lg border border-[#E2E8F0] bg-white p-5">
+      <div className="flex items-center gap-4 rounded-lg border border-border bg-card p-5">
         <div className="flex size-14 items-center justify-center rounded-full bg-[#0B1F3A] text-base font-semibold text-white">
           {initials}
         </div>
         <div>
-          <h2 className="text-lg font-semibold text-[#0B1F3A]">{session.user.name}</h2>
-          <p className="text-xs text-[#64748B]">
+          <h2 className="text-lg font-semibold text-foreground">{session.user.name}</h2>
+          <p className="text-xs text-muted-foreground">
             {session.profile.profession} · {session.profile.businessName} · Member since {session.user.createdAt}
           </p>
         </div>
@@ -46,20 +46,20 @@ export function ProfileView({
 
       {/* Derived Activity Summary */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-lg border border-[#E2E8F0] bg-white p-3.5">
-          <p className="text-xs text-[#64748B]">Total projects</p>
-          <p className="mt-1 font-mono text-lg font-semibold text-[#0B1F3A]">{projects.length}</p>
+        <div className="rounded-lg border border-border bg-card p-3.5">
+          <p className="text-xs text-muted-foreground">Total projects</p>
+          <p className="mt-1 font-mono text-lg font-semibold text-foreground">{projects.length}</p>
         </div>
-        <div className="rounded-lg border border-[#E2E8F0] bg-white p-3.5">
-          <p className="text-xs text-[#64748B]">Requirements reviewed</p>
-          <p className="mt-1 font-mono text-lg font-semibold text-[#0B1F3A]">{totalReqs}</p>
+        <div className="rounded-lg border border-border bg-card p-3.5">
+          <p className="text-xs text-muted-foreground">Requirements reviewed</p>
+          <p className="mt-1 font-mono text-lg font-semibold text-foreground">{totalReqs}</p>
         </div>
-        <div className="rounded-lg border border-[#E2E8F0] bg-white p-3.5">
-          <p className="text-xs text-[#64748B]">Clarifications logged</p>
-          <p className="mt-1 font-mono text-lg font-semibold text-[#0B1F3A]">{resolvedQuestions}</p>
+        <div className="rounded-lg border border-border bg-card p-3.5">
+          <p className="text-xs text-muted-foreground">Clarifications logged</p>
+          <p className="mt-1 font-mono text-lg font-semibold text-foreground">{resolvedQuestions}</p>
         </div>
-        <div className="rounded-lg border border-[#E2E8F0] bg-white p-3.5">
-          <p className="text-xs text-[#64748B]">Ready for review</p>
+        <div className="rounded-lg border border-border bg-card p-3.5">
+          <p className="text-xs text-muted-foreground">Ready for review</p>
           <p className="mt-1 font-mono text-lg font-semibold text-[#1F8A4C]">{readyProjects}</p>
         </div>
       </div>
@@ -71,59 +71,59 @@ export function ProfileView({
           setSaved(true)
           setTimeout(() => setSaved(false), 1600)
         }}
-        className="space-y-4 rounded-lg border border-[#E2E8F0] bg-white p-5"
+        className="space-y-4 rounded-lg border border-border bg-card p-5"
       >
-        <h3 className="text-sm font-semibold text-[#0B1F3A]">Personal &amp; studio details (Demo session)</h3>
+        <h3 className="text-sm font-semibold text-foreground">Personal &amp; studio details (Demo session)</h3>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1">
-            <label htmlFor="prof-name" className="text-xs font-medium text-[#0F172A]">Full name</label>
+            <label htmlFor="prof-name" className="text-xs font-medium text-foreground">Full name</label>
             <input
               id="prof-name"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="h-9 w-full rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-sm text-[#0F172A]"
+              className="h-9 w-full rounded-md border border-border bg-input px-3 text-sm text-foreground"
             />
           </div>
           <div className="space-y-1">
-            <label htmlFor="prof-role" className="text-xs font-medium text-[#0F172A]">Profession</label>
+            <label htmlFor="prof-role" className="text-xs font-medium text-foreground">Profession</label>
             <input
               id="prof-role"
               type="text"
               value={profession}
               onChange={(e) => setProfession(e.target.value)}
-              className="h-9 w-full rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-sm text-[#0F172A]"
+              className="h-9 w-full rounded-md border border-border bg-input px-3 text-sm text-foreground"
             />
           </div>
           <div className="space-y-1">
-            <label htmlFor="prof-biz" className="text-xs font-medium text-[#0F172A]">Business / studio name</label>
+            <label htmlFor="prof-biz" className="text-xs font-medium text-foreground">Business / studio name</label>
             <input
               id="prof-biz"
               type="text"
               value={businessName}
               onChange={(e) => setBusinessName(e.target.value)}
-              className="h-9 w-full rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-sm text-[#0F172A]"
+              className="h-9 w-full rounded-md border border-border bg-input px-3 text-sm text-foreground"
             />
           </div>
           <div className="space-y-1">
-            <label htmlFor="prof-email" className="text-xs font-medium text-[#0F172A]">Email (read-only in demo)</label>
+            <label htmlFor="prof-email" className="text-xs font-medium text-foreground">Email (read-only in demo)</label>
             <input
               id="prof-email"
               type="email"
               value={session.user.email}
               disabled
-              className="h-9 w-full rounded-md border border-[#E2E8F0] bg-[#F1F5F9] px-3 text-sm text-[#64748B]"
+              className="h-9 w-full rounded-md border border-border bg-muted px-3 text-sm text-muted-foreground"
             />
           </div>
         </div>
         <div className="space-y-1">
-          <label htmlFor="prof-bio" className="text-xs font-medium text-[#0F172A]">Bio</label>
+          <label htmlFor="prof-bio" className="text-xs font-medium text-foreground">Bio</label>
           <textarea
             id="prof-bio"
             rows={2}
             value={bio}
             onChange={(e) => setBio(e.target.value)}
-            className="w-full rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 text-sm text-[#0F172A]"
+            className="w-full rounded-md border border-border bg-input p-2.5 text-sm text-foreground"
           />
         </div>
         <div className="flex items-center gap-3">
@@ -145,28 +145,28 @@ export function PreferencesView({
   onSavePreferences: (patch: Partial<UserPreferences>) => void
 }) {
   return (
-    <div className="space-y-4 rounded-lg border border-[#E2E8F0] bg-white p-5">
-      <h2 className="text-base font-semibold text-[#0B1F3A]">Workspace preferences</h2>
+    <div className="space-y-4 rounded-lg border border-border bg-card p-5">
+      <h2 className="text-base font-semibold text-foreground">Workspace preferences</h2>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1">
-          <label htmlFor="pref-engine" className="text-xs font-medium text-[#0F172A]">Default analysis engine</label>
+          <label htmlFor="pref-engine" className="text-xs font-medium text-foreground">Default analysis engine</label>
           <select
             id="pref-engine"
             value={preferences.defaultAnalysisEngine}
             onChange={(e) => onSavePreferences({ defaultAnalysisEngine: e.target.value as 'deterministic' | 'ai' })}
-            className="h-9 w-full rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-sm text-[#0F172A]"
+            className="h-9 w-full rounded-md border border-border bg-input px-3 text-sm text-foreground"
           >
             <option value="deterministic">Deterministic (Offline)</option>
             <option value="ai">AI-Assisted (FastAPI)</option>
           </select>
         </div>
         <div className="space-y-1">
-          <label htmlFor="pref-wording" className="text-xs font-medium text-[#0F172A]">Default question wording</label>
+          <label htmlFor="pref-wording" className="text-xs font-medium text-foreground">Default question wording</label>
           <select
             id="pref-wording"
             value={preferences.preferredQuestionWording}
             onChange={(e) => onSavePreferences({ preferredQuestionWording: e.target.value as 'technical' | 'client' })}
-            className="h-9 w-full rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-sm text-[#0F172A]"
+            className="h-9 w-full rounded-md border border-border bg-input px-3 text-sm text-foreground"
           >
             <option value="technical">Technical</option>
             <option value="client">Client-friendly</option>
@@ -188,9 +188,9 @@ export function AccountSettingsView({
 }) {
   return (
     <div className="space-y-4">
-      <div className="rounded-lg border border-[#E2E8F0] bg-white p-5">
-        <h2 className="text-base font-semibold text-[#0B1F3A]">Account &amp; security</h2>
-        <p className="mt-1 text-xs text-[#64748B]">
+      <div className="rounded-lg border border-border bg-card p-5">
+        <h2 className="text-base font-semibold text-foreground">Account &amp; security</h2>
+        <p className="mt-1 text-xs text-muted-foreground">
           Signed in as <strong>{session.user.email}</strong> (Demo mode — no production database connected).
         </p>
         <p className="mt-2 rounded border border-[#A15C00]/30 bg-[#A15C00]/10 p-2.5 text-xs text-[#A15C00]">
@@ -198,7 +198,7 @@ export function AccountSettingsView({
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-[#E2E8F0] bg-white p-5">
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card p-5">
         <button
           type="button"
           onClick={() => {
