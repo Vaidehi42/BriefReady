@@ -279,7 +279,7 @@ export function WorkspaceShell() {
   const [session, setSession] = useState<DemoSession>(() => getDemoSession())
   const [projects, setProjects] = useState<Project[]>([])
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
-  const [tab, setTab] = useState<WorkflowTab>('overview')
+  const [tab, setTab] = useState<WorkflowTab>('projects')
   const [darkMode, setDarkMode] = useState(false)
   const [mode, setMode] = useState<AnalysisMode>('deterministic')
   const [industryOverride, setIndustryOverride] = useState<IndustryId | 'auto'>('auto')
