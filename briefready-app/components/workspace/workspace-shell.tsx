@@ -314,32 +314,30 @@ function preserveQuestionEdits(
   return [...updated, ...custom.filter((question) => !nextByKey.has(question.qkey ?? question.id))]
 }
 
-function getReadiness(analysis: AnalyzeResponse) {
-  const highQuestions = analysis.questions.filter((q) => q.priority_label === 'High').length
-  const industryBlockers = analysis.questions.filter(
-    (q) => q.qkey?.startsWith('industry:') && q.priority_label === 'High',
-  ).length
+function getReadiness(
+  analysis: AnalyzeResponse,
+  resolvedContradictions: Record<string, boolean> = {},
+  answeredQuestionIds: Record<string, boolean> = {},
+) {
+  const unresolvedContradictions = analysis.contradictions.filter((c) => !resolvedContradictions[c.id])
+  const unansweredHigh = analysis.questions.filter(
+    (q) => q.priority_label === 'High' && !answeredQuestionIds[q.id],
+  )
+  const industryBlockers = unansweredHigh.filter((q) => q.qkey?.startsWith('industry:')).length
   const missingCount = analysis.items.filter((i) => i.status === 'Missing').length
-  const contraCount = analysis.contradictions.length
 
-  if (contraCount > 0 || highQuestions > 0) {
+  // Both blockers clear: the required output can be produced.
+  if (unresolvedContradictions.length === 0 && unansweredHigh.length === 0) {
     return {
-      label: 'Clarification required',
-      tone: 'border-missing/30 bg-missing/8 text-missing',
-      detail: `${contraCount} contradiction(s), ${highQuestions} high-priority question(s), including ${industryBlockers} industry-specific blocker(s), should be resolved before estimating.`,
-    }
-  }
-  if (missingCount > 0 || analysis.needs_manual_review) {
-    return {
-      label: 'Ready for client review',
-      tone: 'border-unclear/30 bg-unclear/8 text-unclear',
-      detail: `${missingCount} missing decision(s) remain. Share the draft brief and questions with the client.`,
+      label: 'Required output ready',
+      tone: 'border-confirmed/30 bg-confirmed/8 text-confirmed',
+      detail: `All contradictions are resolved and all high-priority questions are answered. Use Reports & Exports to produce the required output.${missingCount > 0 ? ` ${missingCount} missing decision(s) still show as "To be confirmed" in the brief.` : ''}`,
     }
   }
   return {
-    label: 'Ready for human approval',
-    tone: 'border-confirmed/30 bg-confirmed/8 text-confirmed',
-    detail: 'No contradictions or high-priority blockers detected. Review the brief and approve.',
+    label: 'Clarification required',
+    tone: 'border-missing/30 bg-missing/8 text-missing',
+    detail: `${unresolvedContradictions.length} unresolved contradiction(s) and ${unansweredHigh.length} unanswered high-priority question(s)${industryBlockers > 0 ? `, including ${industryBlockers} industry-specific blocker(s)` : ''} must be cleared before the required output is produced.`,
   }
 }
 
@@ -355,7 +353,7 @@ export function WorkspaceShell() {
   const [importingLocalData, setImportingLocalData] = useState(false)
   const [migrationNotice, setMigrationNotice] = useState<string | null>(null)
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
-  const [tab, setTab] = useState<WorkflowTab>('overview')
+  const [tab, setTab] = useState<WorkflowTab>('projects')
   const [darkMode, setDarkMode] = useState(false)
   const [mode, setMode] = useState<AnalysisMode>('deterministic')
   const [industryOverride, setIndustryOverride] = useState<IndustryId | 'auto'>('auto')
@@ -379,11 +377,13 @@ export function WorkspaceShell() {
   const [deliverables, setDeliverables] = useState<DeliverableEntry[]>([])
   const [selectedQuestionIds, setSelectedQuestionIds] = useState<Record<string, boolean>>({})
   const [clarificationLog, setClarificationLog] = useState<ClarificationLogEntry[]>([])
+  const [resolvedContradictions, setResolvedContradictions] = useState<Record<string, boolean>>({})
+  const [answeredQuestionIds, setAnsweredQuestionIds] = useState<Record<string, boolean>>({})
   const [history, setHistory] = useState<SavedReview[]>([])
   const [versionEvents, setVersionEvents] = useState<ProjectActivityEvent[]>([])
   const [reviewId, setReviewId] = useState<string>(() => `rev-${Date.now()}`)
 
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(false)
   const [analyzing, setAnalyzing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [reanalysisError, setReanalysisError] = useState<string | null>(null)
@@ -430,6 +430,8 @@ export function WorkspaceShell() {
       })
       setSelectedQuestionIds(qMap)
       setClarificationLog([])
+      setResolvedContradictions({})
+      setAnsweredQuestionIds({})
       setSelectedReqId(null)
 
       if (existingProjectId && existingProject) {
@@ -530,11 +532,24 @@ export function WorkspaceShell() {
     [applyResult, mode, session.isDemo, session.user.id],
   )
 
-  useEffect(() => {
-    setDemoMode(new URLSearchParams(window.location.search).get('demo') === '1')
+ useEffect(() => {
+  setDemoMode(
+    new URLSearchParams(window.location.search).get('demo') === '1'
+  )
+
+  try {
     setIndustryOptions(getIndustryOptions())
+  } catch {
+    setIndustryOptions([])
+  }
+
+  try {
     setExamples(getDeterministicExamples())
-  }, [])
+  } catch {
+    setExamples([])
+  }
+}, [])
+
 
   useEffect(() => {
     if (demoMode === false && auth.session) setSession(auth.session)
@@ -1013,7 +1028,20 @@ export function WorkspaceShell() {
     { id: 'history', label: 'Activity & History', icon: History, group: 'Output' },
   ]
 
-  const readiness = analysis ? getReadiness(analysis) : null
+  const readiness = analysis ? getReadiness(analysis, resolvedContradictions, answeredQuestionIds) : null
+
+  // Keep the sidebar card and My Projects list in step with the live readiness.
+  useEffect(() => {
+    if (!readiness) return
+    setProjectMeta((prev) =>
+      prev && prev.readinessLabel !== readiness.label ? { ...prev, readinessLabel: readiness.label } : prev,
+    )
+    if (projectMeta?.id) {
+      updateProject(projectMeta.id, { readinessLabel: readiness.label })
+      setProjects(listProjects(session.user.id, true))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readiness?.label, projectMeta?.id, session.user.id])
 
   const selectTab = (next: WorkflowTab) => {
     setTab(next)
@@ -1077,7 +1105,7 @@ export function WorkspaceShell() {
                 .filter((item) => item.group === group)
                 .map((item) => {
                   const active = tab === item.id
-                  return (
+  return (
                     <li key={item.id}>
                       <button
                         type="button"
@@ -1218,6 +1246,151 @@ export function WorkspaceShell() {
     </div>
   )
 
+ const renderProjectLibrary = () => (
+  <MyProjects
+    projects={projects}
+    activeProjectId={projectMeta?.id ?? null}
+    onOpenProject={(id) => {
+      const p = projects.find((x) => x.id === id)
+      if (!p) return
+
+      setPrivateSession(false)
+      setAnalysis(p.analysisResult)
+      setOriginalBrief(
+        p.originalBrief ??
+        (p.analysisResult.brief
+          ? JSON.parse(JSON.stringify(p.analysisResult.brief))
+          : null)
+      )
+      setOriginalQuestions(
+        (p.analysisResult.questions ?? []).map((question) => ({
+          ...question,
+        }))
+      )
+      setIndustryOverride(
+        p.analysisResult.detection_method === 'manual' &&
+        p.analysisResult.primary_industry
+          ? p.analysisResult.primary_industry
+          : 'auto',
+      )
+      setDeliverables(p.deliverables)
+      setSelectedQuestionIds(
+        p.selectedQuestionIds &&
+        Object.keys(p.selectedQuestionIds).length > 0
+          ? p.selectedQuestionIds
+          : Object.fromEntries(
+              (p.analysisResult.questions ?? []).map(
+                (question) => [question.id, true]
+              )
+            ),
+      )
+      setClarificationLog(p.clarificationLog)
+      setResolvedContradictions({})
+      setAnsweredQuestionIds({})
+      setDraftText(p.originalRequest)
+      setReviewId(p.id)
+
+      setProjectMeta({
+        id: p.id,
+        name: p.name,
+        description: p.description,
+        summary: p.analysisResult.brief?.summary || '',
+        projectType: p.projectType,
+        createdAt: p.createdAt,
+        updatedAt: p.updatedAt,
+        version: p.analysisVersion,
+        method: p.analysisResult.analysis_mode ?? 'deterministic',
+        readinessLabel: p.readinessLabel,
+      })
+
+      selectTab('overview')
+    }}
+    onNewAnalysis={() => {
+      setProjectName('')
+      setDraftText('')
+      setIndustryOverride('auto')
+      setError(null)
+      setReanalysisError(null)
+      selectTab('new-analysis')
+    }}
+    onRenameProject={(id, name) => {
+      const updated = updateProject(id, { name })
+
+      if (updated) {
+        setProjects((current) =>
+          current.map((project) =>
+            project.id === id ? updated : project
+          )
+        )
+        persistProjectChange(updated)
+      }
+
+      if (projectMeta?.id === id) {
+        setProjectMeta((prev) =>
+          prev ? { ...prev, name } : prev
+        )
+      }
+    }}
+    onArchiveProject={(id) => {
+      const updated = updateProject(id, {
+        archivedAt: new Date().toISOString(),
+      })
+
+      if (updated) {
+        setProjects((current) =>
+          current.map((project) =>
+            project.id === id ? updated : project
+          )
+        )
+        persistProjectChange(updated)
+      }
+    }}
+    onRestoreProject={(id) => {
+      const updated = updateProject(id, {
+        archivedAt: null,
+      })
+
+      if (updated) {
+        setProjects((current) =>
+          current.map((project) =>
+            project.id === id ? updated : project
+          )
+        )
+        persistProjectChange(updated)
+      }
+    }}
+    onDeleteProject={(id) => {
+      deleteProject(id)
+
+      setProjects((current) =>
+        current.filter((project) => project.id !== id)
+      )
+      setHistory((current) =>
+        current.filter((review) => review.id !== id)
+      )
+
+      if (projectMeta?.id === id) {
+        setProjectMeta(null)
+        setAnalysis(null)
+        setDraftText('')
+        selectTab('projects')
+      }
+
+      if (!session.isDemo && id !== 'sample-demo') {
+        void deleteCloudProject(session.user.id, id).catch(
+          (deleteError: unknown) => {
+            setError(
+              deleteError instanceof Error
+                ? `Project delete failed: ${deleteError.message}`
+                : 'Project delete failed.'
+            )
+          }
+        )
+      }
+    }}
+  />
+)
+
   return (
     <div className={cn('flex min-h-svh bg-background text-foreground', darkMode ? 'dark' : 'light')}>
       {/* Persistent Left Sidebar (Desktop) */}
@@ -1344,6 +1517,8 @@ export function WorkspaceShell() {
                 <Loader2 className="size-6 animate-spin text-[#3B5BDB]" aria-hidden="true" />
                 <p className="text-sm font-medium text-foreground">Loading requirement review...</p>
               </div>
+            ) : tab === 'projects' ? (
+              renderProjectLibrary()
             ) : !analysis ? (
               <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-border bg-card px-6 py-16 text-center">
                 <p className="text-sm font-medium text-foreground">No analysis loaded</p>
@@ -1351,99 +1526,11 @@ export function WorkspaceShell() {
               </div>
             ) : (
               <>
-                {tab !== 'overview' && tab !== 'new-analysis' && tab !== 'projects' && (
+                {tab !== 'overview' && tab !== 'new-analysis' && (
                   <div className="border-b border-border pb-3">
                     <h2 className="text-[22px] font-semibold tracking-tight text-foreground">{TAB_META[tab].title}</h2>
                     <p className="mt-0.5 text-sm text-muted-foreground">{TAB_META[tab].subtitle}</p>
                   </div>
-                )}
-
-                {tab === 'projects' && (
-                  <MyProjects
-                    projects={projects}
-                    activeProjectId={projectMeta?.id ?? null}
-                    onOpenProject={(id) => {
-                      const p = projects.find((x) => x.id === id)
-                      if (!p) return
-                      setPrivateSession(false)
-                      setAnalysis(p.analysisResult)
-                      setOriginalBrief(p.originalBrief ?? (p.analysisResult.brief ? JSON.parse(JSON.stringify(p.analysisResult.brief)) : null))
-                      setOriginalQuestions((p.analysisResult.questions ?? []).map((question) => ({ ...question })))
-                      setIndustryOverride(
-                        p.analysisResult.detection_method === 'manual' && p.analysisResult.primary_industry
-                          ? p.analysisResult.primary_industry
-                          : 'auto',
-                      )
-                      setDeliverables(p.deliverables)
-                      setSelectedQuestionIds(
-                        p.selectedQuestionIds && Object.keys(p.selectedQuestionIds).length > 0
-                          ? p.selectedQuestionIds
-                          : Object.fromEntries((p.analysisResult.questions ?? []).map((question) => [question.id, true])),
-                      )
-                      setClarificationLog(p.clarificationLog)
-                      setDraftText(p.originalRequest)
-                      setReviewId(p.id)
-                      setProjectMeta({
-                        id: p.id,
-                        name: p.name,
-                        description: p.description,
-                        summary: p.analysisResult.brief?.summary || '',
-                        projectType: p.projectType,
-                        createdAt: p.createdAt,
-                        updatedAt: p.updatedAt,
-                        version: p.analysisVersion,
-                        method: p.analysisResult.analysis_mode ?? 'deterministic',
-                        readinessLabel: p.readinessLabel,
-                      })
-                      selectTab('overview')
-                    }}
-                    onNewAnalysis={() => {
-                      setProjectName('')
-                      setDraftText('')
-                      setIndustryOverride('auto')
-                      setError(null)
-                      setReanalysisError(null)
-                      selectTab('new-analysis')
-                    }}
-                    onRenameProject={(id, name) => {
-                      const updated = updateProject(id, { name })
-                      if (updated) {
-                        setProjects((current) => current.map((project) => project.id === id ? updated : project))
-                        persistProjectChange(updated)
-                      }
-                      if (projectMeta?.id === id) setProjectMeta((prev) => (prev ? { ...prev, name } : prev))
-                    }}
-                    onArchiveProject={(id) => {
-                      const updated = updateProject(id, { archivedAt: new Date().toISOString() })
-                      if (updated) {
-                        setProjects((current) => current.map((project) => project.id === id ? updated : project))
-                        persistProjectChange(updated)
-                      }
-                    }}
-                    onRestoreProject={(id) => {
-                      const updated = updateProject(id, { archivedAt: null })
-                      if (updated) {
-                        setProjects((current) => current.map((project) => project.id === id ? updated : project))
-                        persistProjectChange(updated)
-                      }
-                    }}
-                    onDeleteProject={(id) => {
-                      deleteProject(id)
-                      setProjects((current) => current.filter((project) => project.id !== id))
-                      setHistory((current) => current.filter((review) => review.id !== id))
-                      if (projectMeta?.id === id) {
-                        setProjectMeta(null)
-                        setAnalysis(null)
-                        setDraftText('')
-                        selectTab('projects')
-                      }
-                      if (!session.isDemo && id !== 'sample-demo') {
-                        void deleteCloudProject(session.user.id, id).catch((deleteError: unknown) => {
-                          setError(deleteError instanceof Error ? `Project delete failed: ${deleteError.message}` : 'Project delete failed.')
-                        })
-                      }
-                    }}
-                  />
                 )}
 
                 {tab === 'profile' && (
@@ -1552,7 +1639,13 @@ export function WorkspaceShell() {
                     {analysis.contradictions.length > 0 && (
                       <section className="flex flex-col gap-3">
                         <h2 className="text-base font-semibold text-foreground">Detected contradictions</h2>
-                        <Contradictions contradictions={analysis.contradictions} />
+                        <Contradictions
+                          contradictions={analysis.contradictions}
+                          resolved={resolvedContradictions}
+                          onToggleResolved={(id) =>
+                            setResolvedContradictions((prev) => ({ ...prev, [id]: !prev[id] }))
+                          }
+                        />
                       </section>
                     )}
                   </div>
@@ -1598,9 +1691,10 @@ export function WorkspaceShell() {
                       setSelectedQuestionIds((prev) => ({ ...prev, [newQ.id]: true }))
                     }}
                     clarificationLog={clarificationLog}
-                    onRecordClarification={(entry) =>
+                    onRecordClarification={(entry, questionId) => {
                       setClarificationLog((prev) => [entry, ...prev])
-                    }
+                      setAnsweredQuestionIds((prev) => ({ ...prev, [questionId]: true }))
+                    }}
                   />
                 )}
 

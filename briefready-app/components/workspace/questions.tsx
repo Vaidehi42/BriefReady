@@ -55,7 +55,7 @@ export function Questions({
   onUpdateQuestion: (id: string, text: string) => void
   onAddQuestion: (text: string) => void
   clarificationLog: ClarificationLogEntry[]
-  onRecordClarification: (entry: ClarificationLogEntry) => void
+  onRecordClarification: (entry: ClarificationLogEntry, questionId: string) => void
 }) {
   const [wordingMode, setWordingMode] = useState<QuestionWordingMode>('technical')
   const [priorityFilter, setPriorityFilter] = useState<'all' | PriorityBucket>('all')
@@ -99,14 +99,17 @@ export function Questions({
       return
     }
     setReplyError(null)
-    onRecordClarification({
-      id: `${q.id}-${Date.now()}`,
-      question: getDisplayText(q),
-      clientReply: trimmed,
-      previousStatus: 'Unclear / Missing',
-      updatedStatus: 'Clarified by client',
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    })
+    onRecordClarification(
+      {
+        id: `${q.id}-${Date.now()}`,
+        question: getDisplayText(q),
+        clientReply: trimmed,
+        previousStatus: 'Unclear / Missing',
+        updatedStatus: 'Clarified by client',
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      },
+      q.id,
+    )
     setReplyDraft('')
     setReplyOpenId(null)
   }

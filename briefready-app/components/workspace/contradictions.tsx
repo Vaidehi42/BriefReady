@@ -1,12 +1,18 @@
 'use client'
 
-import { useState } from 'react'
 import { Check, CheckCircle2 } from 'lucide-react'
 import type { Contradiction } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
-export function Contradictions({ contradictions }: { contradictions: Contradiction[] }) {
-  const [resolved, setResolved] = useState<Record<string, boolean>>({})
+export function Contradictions({
+  contradictions,
+  resolved,
+  onToggleResolved,
+}: {
+  contradictions: Contradiction[]
+  resolved: Record<string, boolean>
+  onToggleResolved: (id: string) => void
+}) {
   const resolvedCount = Object.values(resolved).filter(Boolean).length
 
   if (contradictions.length === 0) {
@@ -25,7 +31,7 @@ export function Contradictions({ contradictions }: { contradictions: Contradicti
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
-          Pairs of statements in the request that cannot both be true. Resolutions are tracked in this browser session only.
+          Pairs of statements in the request that cannot both be true. Resolutions update project readiness and are tracked in this browser session only.
         </p>
         <p className="font-mono text-[11px] text-muted-foreground" aria-live="polite">
           {resolvedCount}/{contradictions.length} marked resolved
@@ -51,7 +57,7 @@ export function Contradictions({ contradictions }: { contradictions: Contradicti
                 </div>
                 <button
                   type="button"
-                  onClick={() => setResolved((r) => ({ ...r, [c.id]: !r[c.id] }))}
+                  onClick={() => onToggleResolved(c.id)}
                   aria-pressed={done}
                   className={cn(
                     'inline-flex h-8 w-fit items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors',
