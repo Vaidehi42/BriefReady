@@ -76,7 +76,7 @@ export function RequirementReview({
             >
               All ({items.length})
             </button>
-            {STATUS_ORDER.map((s) => (
+            {STATUS_ORDER.filter((s) => s !== 'missing').map((s) => (
               <button
                 key={s}
                 type="button"

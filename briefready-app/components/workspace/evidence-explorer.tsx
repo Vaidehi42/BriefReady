@@ -35,7 +35,7 @@ export function EvidenceExplorer({
       segmentSource(
         originalText,
         items
-          .filter((r) => r.source_quote)
+          .filter((r) => r.source_quote && normalizeStatus(r.status) !== 'missing')
           .map((r) => ({
             quote: r.source_quote as string,
             refId: r.id,
@@ -160,7 +160,7 @@ export function EvidenceExplorer({
               >
                 All
               </button>
-              {STATUS_ORDER.map((s) => (
+              {STATUS_ORDER.filter((s) => s !== 'missing').map((s) => (
                 <button
                   key={s}
                   type="button"
