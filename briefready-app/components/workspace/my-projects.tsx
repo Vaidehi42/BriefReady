@@ -115,7 +115,7 @@ export function MyProjects({
             <option value="all">All statuses</option>
             <option value="Clarification required">Clarification required</option>
             <option value="Ready for client review">Ready for client review</option>
-            <option value="Ready for human approval">Ready for human approval</option>
+            <option value="Required output ready">Required output ready</option>
           </select>
 
           <button
