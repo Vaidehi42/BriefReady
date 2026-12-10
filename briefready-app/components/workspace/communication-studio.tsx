@@ -51,12 +51,14 @@ function buildDraft(params: {
   const contraLines = analysis.contradictions.map(
     (c) => `- ${c.topic}: "${c.quote_a}" vs. "${c.quote_b}"`,
   )
+  const industryLine = `Industry focus: ${analysis.primary_industry_name || 'General project'}${analysis.secondary_industry_names?.length ? ` · Also relevant: ${analysis.secondary_industry_names.join(', ')}` : ''}`
 
   if (template === 'whatsapp') {
     return {
       subject: `${projectMeta.name} — quick questions`,
       body: [
         `Hi! Thanks for sending over the details for ${projectMeta.name}.`,
+        industryLine,
         qLines.length ? `Before I finalise the scope, could you clarify:\n${qLines.slice(0, 4).join('\n')}` : 'Everything looks clear so far!',
         `— ${freelancerName}`,
       ].join('\n\n'),
@@ -69,6 +71,7 @@ function buildDraft(params: {
       body: [
         greeting,
         `Thank you for sharing the requirements for ${projectMeta.name}. While reviewing the details, I noticed a couple of conflicting points that I want to confirm before we proceed:`,
+        industryLine,
         contraLines.length ? contraLines.join('\n') : '- No contradictions detected.',
         'Could you let me know which option you prefer so I can update the project brief?',
         closing,
@@ -82,6 +85,7 @@ function buildDraft(params: {
       body: [
         greeting,
         `Here is a summary of what is currently confirmed for ${projectMeta.name}:`,
+        industryLine,
         confirmed.length ? confirmed.join('\n') : '- No confirmed requirements yet.',
         'Please let me know if anything is missing or needs adjustment.',
         closing,
@@ -95,6 +99,7 @@ function buildDraft(params: {
       body: [
         greeting,
         `We have reviewed all requirements for ${projectMeta.name}. Please confirm if you approve the agreed scope and deliverables so we can begin.`,
+        industryLine,
         confirmed.length ? `Confirmed items:\n${confirmed.join('\n')}` : '',
         closing,
       ]
@@ -109,6 +114,7 @@ function buildDraft(params: {
       body: [
         greeting,
         `Just following up on the open questions for ${projectMeta.name} so we can lock in the timeline and deliverables:`,
+        industryLine,
         qLines.length ? qLines.join('\n') : '- No open questions remaining.',
         closing,
       ].join('\n\n'),
@@ -121,6 +127,7 @@ function buildDraft(params: {
       body: [
         greeting,
         `Thanks for the updated request for ${projectMeta.name}. Before adopting these changes into the project brief, please confirm the updated scope and any open questions:`,
+        industryLine,
         qLines.length ? qLines.join('\n') : '- Please confirm you would like to proceed with the updated scope.',
         closing,
       ].join('\n\n'),
@@ -133,6 +140,7 @@ function buildDraft(params: {
     body: [
       greeting,
       `Thank you for sending over the details for ${projectMeta.name}.`,
+      industryLine,
       confirmed.length ? `Here is what I have confirmed so far:\n${confirmed.slice(0, 5).join('\n')}` : '',
       qLines.length
         ? `To make sure we are aligned on scope, timeline, and deliverables, could you clarify:\n${qLines.join('\n')}`

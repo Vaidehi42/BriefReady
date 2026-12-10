@@ -226,6 +226,7 @@
         'The request both asks for and rules out ' + n.label.toLowerCase() + '. Which is it?');
     });
 
+    if (BR.industry) BR.industry.addContradictions(ctx, downgrade);
     return found;
   }
 

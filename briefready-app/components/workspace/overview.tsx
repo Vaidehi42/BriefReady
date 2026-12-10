@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   AlertTriangle,
   ArrowRight,
@@ -8,11 +8,13 @@ import {
   GitCompareArrows,
   History,
   ListChecks,
+  Loader2,
   MessageSquareText,
   Pencil,
+  RefreshCw,
   ShieldCheck,
 } from 'lucide-react'
-import { normalizeStatus, type AnalyzeResponse } from '@/lib/api'
+import { normalizeStatus, type AnalyzeResponse, type IndustryId } from '@/lib/api'
 import type { ClarificationLogEntry, DeliverableEntry } from '@/lib/export'
 import type { ProjectMetadata } from '@/lib/project-meta'
 import { STATUS_META, STATUS_ORDER, type Status } from '@/lib/status'
@@ -24,6 +26,10 @@ import type { WorkflowTab } from './workspace-shell'
 export function Overview({
   analysis,
   projectMeta,
+  industryOptions,
+  reanalyzing,
+  reanalysisError,
+  onReanalyzeIndustry,
   onUpdateMeta,
   deliverables,
   clarificationLog,
@@ -31,6 +37,10 @@ export function Overview({
 }: {
   analysis: AnalyzeResponse
   projectMeta: ProjectMetadata
+  industryOptions: Array<{ id: IndustryId; name: string }>
+  reanalyzing: boolean
+  reanalysisError: string | null
+  onReanalyzeIndustry: (industry: IndustryId | 'auto') => void
   onUpdateMeta: (name: string, description: string) => void
   deliverables: DeliverableEntry[]
   clarificationLog: ClarificationLogEntry[]
@@ -40,6 +50,31 @@ export function Overview({
   const [editingMeta, setEditingMeta] = useState(false)
   const [draftName, setDraftName] = useState(projectMeta.name)
   const [draftDesc, setDraftDesc] = useState(projectMeta.description)
+  const [draftIndustry, setDraftIndustry] = useState<IndustryId | 'auto'>(
+    analysis.detection_method === 'manual' && analysis.primary_industry ? analysis.primary_industry : 'auto',
+  )
+
+  useEffect(() => {
+    setDraftIndustry(
+      analysis.detection_method === 'manual' && analysis.primary_industry ? analysis.primary_industry : 'auto',
+    )
+  }, [analysis.detection_method, analysis.primary_industry])
+
+  const industryName = analysis.primary_industry_name ??
+    industryOptions.find((option) => option.id === (analysis.primary_industry ?? 'general'))?.name ??
+    'General project'
+  const hasIndustryMetadata = Boolean(analysis.detection_method || analysis.knowledge_pack_version)
+  const secondaryIndustryNames = analysis.secondary_industry_names ??
+    (analysis.secondary_industries ?? [])
+      .map((id) => industryOptions.find((option) => option.id === id)?.name)
+      .filter((name): name is string => Boolean(name))
+  const industryGaps = analysis.items.filter(
+    (item) => item.industry_id && (item.status === 'Missing' || item.status === 'Unclear'),
+  )
+  const reanalysisNeeded =
+    draftIndustry === 'auto'
+      ? analysis.detection_method === 'manual' || !analysis.knowledge_pack_version
+      : analysis.primary_industry !== draftIndustry || analysis.detection_method !== 'manual'
 
   const total = analysis.items.length
   const counts = useMemo(
@@ -161,6 +196,69 @@ export function Overview({
             </div>
           </form>
         )}
+
+        <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 shadow-hairline">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-1">
+              <p className="text-xs font-semibold text-foreground">Industry intelligence</p>
+              <p className="text-sm font-medium text-foreground">
+                {industryName}
+                <span className="ml-2 text-[11px] font-normal text-muted-foreground">
+                  · {!hasIndustryMetadata
+                    ? 'Not recorded (legacy analysis)'
+                    : analysis.detection_method === 'manual' ? 'Manually selected' : 'Automatically detected'}
+                </span>
+              </p>
+              {secondaryIndustryNames.length > 0 && (
+                <p className="text-[11px] text-muted-foreground">Also relevant: {secondaryIndustryNames.join(', ')}</p>
+              )}
+            </div>
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="flex flex-col gap-1">
+                <label htmlFor="overview-industry" className="text-[11px] font-medium text-muted-foreground">
+                  Correct industry
+                </label>
+                <select
+                  id="overview-industry"
+                  value={draftIndustry}
+                  onChange={(e) => setDraftIndustry(e.target.value === 'auto' ? 'auto' : e.target.value as IndustryId)}
+                  className="h-8 rounded-md border border-border bg-input px-2.5 text-xs text-foreground"
+                >
+                  <option value="auto">Automatic detection</option>
+                  {industryOptions.map((option) => (
+                    <option key={option.id} value={option.id}>{option.name}</option>
+                  ))}
+                </select>
+              </div>
+              <button
+                type="button"
+                onClick={() => onReanalyzeIndustry(draftIndustry)}
+                disabled={!reanalysisNeeded || reanalyzing}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#1D4ED8] px-3 text-xs font-medium text-white hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {reanalyzing ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <RefreshCw className="size-3.5" aria-hidden="true" />}
+                {reanalyzing ? 'Reanalysing...' : 'Reanalyze'}
+              </button>
+            </div>
+          </div>
+          <p className="text-[11px] text-muted-foreground">
+            Changing this selection does not alter the analysis until you choose Reanalyze. The original client request remains unchanged.
+          </p>
+          {industryGaps.length > 0 && (
+            <div className="border-t border-border pt-3">
+              <p className="text-[11px] font-medium text-foreground">
+                Industry-specific gaps ({industryGaps.length})
+              </p>
+              <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+                {industryGaps.slice(0, 4).map((item) => (
+                  <li key={item.id}>{item.text}</li>
+                ))}
+                {industryGaps.length > 4 && <li>+{industryGaps.length - 4} more</li>}
+              </ul>
+            </div>
+          )}
+          {reanalysisError && <p role="alert" className="text-xs text-[#B4233A]">{reanalysisError}</p>}
+        </section>
       </section>
 
       {/* Row 1: Requirement Distribution Donut + Evidence Verification Panel */}

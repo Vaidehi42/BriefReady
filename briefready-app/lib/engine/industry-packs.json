@@ -1,0 +1,1144 @@
+{
+  "version": "1.0.0",
+  "industries": [
+    {
+      "id": "website-development",
+      "name": "Website development",
+      "deliverable_label": "Website",
+      "synonyms": ["web development", "website design", "web design", "site build"],
+      "detection": {
+        "strong": ["\\b(?:build|create|develop|redesign|launch|need|want)\\s+(?:a\\s+|an\\s+|our\\s+|new\\s+)?(?:business\\s+|company\\s+|portfolio\\s+|landing\\s+)?web\\s*site\\b", "\\bwebsite\\s+(?:development|redesign|build|design)\\b", "\\blanding\\s+page\\s+(?:for|to)\\b"],
+        "deliverables": ["\\bweb\\s*sites?\\b", "\\bweb\\s+pages?\\b", "\\bweb\\s+design\\b", "\\bwordpress\\b", "\\bwebflow\\b"],
+        "objectives": ["\\b(?:online\\s+presence|business\\s+website|portfolio\\s+site|company\\s+site)\\b"],
+        "terminology": ["\\b(?:hosting|domain|sitemap|cms|responsive\\s+design)\\b"]
+      },
+      "categories": ["Website scope", "Website content", "Website platform"],
+      "essential_information": ["Pages and information architecture", "Required site functionality", "Content and asset ownership", "Platform and hosting", "Acceptance criteria"],
+      "conditional_requirements": [
+        {
+          "id": "page_map",
+          "supersedes": ["pages"],
+          "label": "Page list",
+          "category": "Website scope",
+          "when": ["\\bweb\\s*sites?\\b", "\\bwebsite\\b"],
+          "satisfied_by": ["\\b\\d{1,3}\\s+pages?\\b", "\\bpages?\\s*(?:include|are|:|\\()", "\\b(?:home|about|services|contact|pricing|portfolio|gallery)\\s+page\\b"],
+          "reason": "The website is requested, but its page count or page list is not clear.",
+          "question": "Which pages should the website include, and is that the complete list?",
+          "priority": [3, 2, 3]
+        },
+        {
+          "id": "content_owner",
+          "supersedes": ["content"],
+          "label": "Website content owner",
+          "category": "Website content",
+          "when": ["\\bweb\\s*sites?\\b", "\\bwebsite\\b"],
+          "satisfied_by": ["\\b(?:we|i|client|you|builder|developer|agency)\\s+(?:will\\s+)?(?:write|provide|supply|create|prepare)\\s+(?:the\\s+)?(?:website\\s+)?(?:content|copy|text|images|photos)\\b", "\\bcontent\\s+(?:is\\s+)?(?:ready|provided|supplied)\\b"],
+          "reason": "The request does not assign responsibility for website copy and media.",
+          "question": "Who will provide the website copy, images, and brand assets, and when will they be ready?",
+          "priority": [2, 3, 2]
+        }
+      ],
+      "extractions": [
+        {
+          "id": "cms",
+          "label": "Content platform",
+          "category": "Website platform",
+          "patterns": ["\\b(?:wordpress|webflow|wix|squarespace|drupal|joomla)\\b"],
+          "brief_field": "platform"
+        },
+        {
+          "id": "responsive",
+          "label": "Responsive behavior",
+          "category": "Website scope",
+          "patterns": ["\\b(?:responsive|mobile[- ]friendly|mobile[- ]first)\\b"],
+          "brief_field": "responsive"
+        }
+      ],
+      "ambiguities": [
+        {
+          "id": "website_refresh",
+          "pattern": "\\b(?:refresh|modernize|modernise|revamp)\\s+(?:our\\s+)?website\\b",
+          "text": "Website refresh scope is unclear",
+          "reason": "A visual refresh may mean styling only or a wider rebuild.",
+          "question": "Should this website refresh change visuals only, or also update its structure, content, and functionality?",
+          "priority": [2, 2, 3]
+        }
+      ],
+      "contradiction_rules": [],
+      "question_templates": {
+        "page_map": "Which pages should the website include, and is that the complete list?",
+        "content_owner": "Who will provide the website copy, images, and brand assets, and when will they be ready?"
+      },
+      "deliverables": ["Responsive website", "Page templates", "Content management handoff"],
+      "risks": [
+        {
+          "id": "unbounded_pages",
+          "when": ["\\b(?:all|every)\\s+(?:the\\s+)?pages\\b", "\\bfull\\s+website\\s+redesign\\b"],
+          "text": "Potential risk: website page scope may be unbounded",
+          "reason": "Confirm the complete page list before estimating; the request describes a broad site scope."
+        }
+      ],
+      "dependencies": ["Approved sitemap before page design", "Content and brand assets before final page population"],
+      "best_practices": [
+        {
+          "id": "accessibility_review",
+          "when": ["\\bweb\\s*sites?\\b", "\\bwebsite\\b"],
+          "text": "Suggested: include an accessibility review",
+          "reason": "An accessibility review can improve usability, but no standard was requested."
+        }
+      ],
+      "priority_rules": {
+        "page_map": [3, 2, 3],
+        "content_owner": [2, 3, 2]
+      },
+      "brief_fields": [
+        { "id": "page_map", "label": "Page list" },
+        { "id": "content_owner", "label": "Website content owner" },
+        { "id": "platform", "label": "Content platform" },
+        { "id": "responsive", "label": "Responsive behavior" }
+      ]
+    },
+    {
+      "id": "ecommerce",
+      "name": "E-commerce",
+      "deliverable_label": "E-commerce store",
+      "synonyms": ["online store", "online shop", "e-commerce", "web shop"],
+      "detection": {
+        "strong": ["\\b(?:e[- ]?commerce|online\\s+(?:clothing\\s+|fashion\\s+|product\\s+)?(?:store|shop))\\b", "\\bshopify\\s+(?:store|shop)\\b", "\\b(?:build|create|launch)\\s+(?:an?\\s+)?(?:online\\s+)?store\\b"],
+        "deliverables": ["\\b(?:shopping\\s+cart|checkout|product\\s+catalog(?:ue)?|online\\s+orders?|online\\s+(?:clothing\\s+|fashion\\s+|product\\s+)?(?:store|shop))\\b"],
+        "objectives": ["\\b(?:sell|selling|purchase|buy)\\s+(?:products|online)\\b", "\\bproduct\\s+sales\\b"],
+        "terminology": ["\\b(?:inventory|sku|shipping|fulfilment|fulfillment|payment\\s+(?:gateway|integration|provider))\\b"]
+      },
+      "categories": ["E-commerce catalogue", "E-commerce payments", "E-commerce fulfilment"],
+      "essential_information": ["Product catalogue and launch quantity", "Payment provider and currencies", "Shipping and fulfilment responsibilities", "Inventory workflow", "Returns and refunds"],
+      "conditional_requirements": [
+        {
+          "id": "payment_provider",
+          "supersedes": ["payments"],
+          "label": "Payment provider",
+          "category": "E-commerce payments",
+          "when": ["\\b(?:checkout|shopping\\s+cart|online\\s+orders?|e[- ]?commerce|online\\s+(?:clothing\\s+|fashion\\s+|product\\s+)?(?:store|shop))\\b"],
+          "satisfied_by": ["\\b(?:stripe|paypal|razorpay|square|adyen|authorize\\.net)\\b", "\\bpayment\\s+(?:provider|gateway)\\s*(?:is|:)", "\\b(?:use|integrate|support)\\s+(?:stripe|paypal|razorpay|square)\\b"],
+          "reason": "An online store is in scope, but the payment provider is not identified.",
+          "question": "Which payment provider and currencies should checkout support?",
+          "priority": [3, 3, 3]
+        },
+        {
+          "id": "shipping",
+          "label": "Shipping and fulfilment",
+          "category": "E-commerce fulfilment",
+          "when": ["\\b(?:physical\\s+products?|clothing|apparel|merchandise|ship(?:ping)?|deliver(?:y|ies)?)\\b"],
+          "satisfied_by": ["\\b(?:ship(?:ping)?|deliver(?:y|ies)?)\\s+(?:is|will|to|from|by|via|cost|fee)\\b", "\\b(?:pickup|pick[- ]up|collection)\\b"],
+          "reason": "Physical products are in scope, but shipping, delivery, or pickup responsibilities are not defined.",
+          "question": "How should orders be fulfilled: shipping, local delivery, or pickup, and who manages fulfilment?",
+          "priority": [3, 2, 3]
+        },
+        {
+          "id": "inventory_owner",
+          "label": "Inventory responsibility",
+          "category": "E-commerce catalogue",
+          "when": ["\\b(?:inventory|stock\\s+management|product\\s+catalog(?:ue)?|products?\\s+for\\s+sale)\\b"],
+          "satisfied_by": ["\\b(?:inventory|stock)\\s+(?:is\\s+)?(?:managed|updated|tracked)\\s+by\\b", "\\b(?:manage|update|track)\\s+(?:the\\s+)?(?:inventory|stock)\\b"],
+          "reason": "Product inventory is mentioned without assigning who keeps stock levels accurate.",
+          "question": "Who will maintain product availability and inventory levels after launch?",
+          "priority": [2, 3, 2]
+        }
+      ],
+      "extractions": [
+        {
+          "id": "shipping_method",
+          "label": "Order fulfilment",
+          "category": "E-commerce fulfilment",
+          "patterns": ["\\b(?:local\\s+delivery|same[- ]day\\s+delivery|curbside\\s+pickup|store\\s+pickup|shipping\\s+worldwide|international\\s+shipping)\\b"],
+          "brief_field": "fulfilment"
+        },
+        {
+          "id": "returns",
+          "label": "Returns and refunds",
+          "category": "E-commerce fulfilment",
+          "patterns": ["\\b(?:returns?|refunds?|exchanges?)\\s+(?:policy|process|window|within\\s+\\d+\\s+days)\\b"],
+          "brief_field": "returns"
+        }
+      ],
+      "ambiguities": [
+        {
+          "id": "shipping_threshold",
+          "pattern": "\\bfree\\s+shipping\\b",
+          "text": "Free shipping conditions are unclear",
+          "reason": "The request does not define whether free shipping applies to every order or only under specific conditions.",
+          "question": "Does free shipping apply to all orders, or only above a minimum order value or in selected locations?",
+          "priority": [2, 2, 2]
+        }
+      ],
+      "contradiction_rules": [
+        {
+          "id": "shipping_cost",
+          "topic": "Shipping charges",
+          "left": ["\\bshipping\\s+(?:is\\s+)?(?:free|included)\\b"],
+          "right": ["\\b(?:customers?\\s+(?:will\\s+)?pay\\s+(?:for\\s+)?shipping|paid\\s+shipping|shipping\\s+(?:fees?|charges?)\\s+(?:apply|are\\s+charged))\\b"],
+          "question": "The request describes shipping as both free and paid. Which shipping rule should apply?"
+        }
+      ],
+      "question_templates": {
+        "payment_provider": "Which payment provider and currencies should checkout support?",
+        "shipping": "How should orders be fulfilled: shipping, local delivery, or pickup, and who manages fulfilment?",
+        "inventory_owner": "Who will maintain product availability and inventory levels after launch?"
+      },
+      "deliverables": ["Product catalogue", "Checkout and payment flow", "Order fulfilment workflow"],
+      "risks": [
+        {
+          "id": "payment_compliance",
+          "when": ["\\b(?:store|shop|checkout|online\\s+orders?)\\b"],
+          "text": "Suggested: confirm payment, tax, and refund responsibilities",
+          "reason": "Payment and tax handling can affect launch readiness; this is a planning suggestion, not a confirmed requirement."
+        }
+      ],
+      "dependencies": ["Product data before catalogue population", "Payment account before checkout testing", "Shipping rules before order confirmation design"],
+      "best_practices": [
+        {
+          "id": "test_order",
+          "when": ["\\b(?:store|shop|checkout|online\\s+orders?)\\b"],
+          "text": "Suggested: run an end-to-end test order before launch",
+          "reason": "A test order can reveal checkout and fulfilment issues; it was not requested explicitly."
+        }
+      ],
+      "priority_rules": {
+        "payment_provider": [3, 3, 3],
+        "shipping": [3, 2, 3],
+        "inventory_owner": [2, 3, 2]
+      },
+      "brief_fields": [
+        { "id": "payment_provider", "label": "Payment provider" },
+        { "id": "shipping", "label": "Shipping and fulfilment" },
+        { "id": "inventory_owner", "label": "Inventory responsibility" },
+        { "id": "fulfilment", "label": "Order fulfilment" },
+        { "id": "returns", "label": "Returns and refunds" }
+      ]
+    },
+    {
+      "id": "mobile-app-development",
+      "name": "Mobile application development",
+      "deliverable_label": "Mobile app",
+      "synonyms": ["mobile app", "iOS app", "Android app", "app development"],
+      "detection": {
+        "strong": ["\\b(?:build|create|develop|launch)\\s+(?:a\\s+|an\\s+|our\\s+|new\\s+)?(?:(?:ios|android)\\s+)?(?:native\\s+)?mobile\\s+app\\b", "\\b(?:ios|android)\\s+app\\s+development\\b", "\\bmobile\\s+application\\b"],
+        "deliverables": ["\\b(?:ios|iphone|ipad|android)\\s+(?:mobile\\s+)?app\\b", "\\breact\\s+native\\b", "\\bflutter\\s+app\\b", "\\bapp\\s+store\\s+submission\\b"],
+        "objectives": ["\\b(?:app\\s+for\\s+our\\s+customers|mobile\\s+experience|phone\\s+app)\\b"],
+        "terminology": ["\\b(?:push\\s+notifications?|app\\s+store|play\\s+store|in[- ]app\\s+purchase|offline\\s+mode)\\b"]
+      },
+      "categories": ["Mobile platforms", "Mobile app functionality", "Mobile release"],
+      "essential_information": ["iOS and Android platform scope", "Device and operating-system support", "App-store ownership and release", "Account and notification behavior", "Data and privacy requirements"],
+      "conditional_requirements": [
+        {
+          "id": "platforms",
+          "supersedes": ["mobile_platforms"],
+          "label": "Target platforms",
+          "category": "Mobile platforms",
+          "when": ["\\bmobile\\s+app(?:lication)?\\b", "\\b(?:build|create|develop)\\s+(?:an?\\s+)?app\\b"],
+          "satisfied_by": ["\\b(?:ios|iphone|ipad|android|both\\s+platforms|cross[- ]platform)\\b"],
+          "reason": "A mobile app is requested, but the target platform is not specified.",
+          "question": "Should the app support iOS, Android, or both?",
+          "priority": [3, 3, 3]
+        },
+        {
+          "id": "release_owner",
+          "label": "App-store release owner",
+          "category": "Mobile release",
+          "when": ["\\bmobile\\s+app(?:lication)?\\b", "\\b(?:ios|android)\\s+app\\b"],
+          "satisfied_by": ["\\b(?:app\\s+store|play\\s+store|google\\s+play)\\b", "\\b(?:publish|submit|release)\\s+(?:the\\s+)?app\\b"],
+          "reason": "The request does not say who owns store accounts or submits the app for review.",
+          "question": "Who will provide the Apple/Google developer accounts and handle app-store submission?",
+          "priority": [2, 3, 2]
+        }
+      ],
+      "extractions": [
+        {
+          "id": "push_notifications",
+          "label": "Push notifications",
+          "category": "Mobile app functionality",
+          "patterns": ["\\b(?:push\\s+notifications?|mobile\\s+alerts?)\\b"],
+          "brief_field": "notifications"
+        },
+        {
+          "id": "offline_mode",
+          "label": "Offline behavior",
+          "category": "Mobile app functionality",
+          "patterns": ["\\b(?:offline\\s+mode|work\\s+offline|offline\\s+access)\\b"],
+          "brief_field": "offline"
+        }
+      ],
+      "ambiguities": [
+        {
+          "id": "native_or_cross_platform",
+          "pattern": "\\b(?:cross[- ]platform|native\\s+app)\\b",
+          "text": "Mobile implementation approach is unclear",
+          "reason": "The implementation approach is named without saying whether a shared or separate iOS/Android build is expected.",
+          "question": "Do you have a required implementation approach, or should the development team choose between native and cross-platform?",
+          "priority": [2, 2, 2]
+        }
+      ],
+      "contradiction_rules": [],
+      "question_templates": {
+        "platforms": "Should the app support iOS, Android, or both?",
+        "release_owner": "Who will provide the Apple/Google developer accounts and handle app-store submission?"
+      },
+      "deliverables": ["iOS and/or Android application", "App-store release package", "Device testing"],
+      "risks": [
+        {
+          "id": "store_deadline",
+          "when": ["\\b(?:app\\s+store|play\\s+store|launch|release)\\b"],
+          "text": "Suggested: account for app-store review time in the launch plan",
+          "reason": "Store review timing is outside the development team's direct control."
+        }
+      ],
+      "dependencies": ["Platform decision before implementation", "Developer accounts before store submission", "API availability before integration testing"],
+      "best_practices": [
+        {
+          "id": "device_matrix",
+          "when": ["\\bmobile\\s+app(?:lication)?\\b", "\\b(?:ios|android)\\s+app\\b"],
+          "text": "Suggested: agree a supported device and OS-version matrix",
+          "reason": "A device matrix helps bound compatibility testing but was not specified."
+        }
+      ],
+      "priority_rules": {
+        "platforms": [3, 3, 3],
+        "release_owner": [2, 3, 2]
+      },
+      "brief_fields": [
+        { "id": "platforms", "label": "Target platforms" },
+        { "id": "release_owner", "label": "App-store release owner" },
+        { "id": "notifications", "label": "Push notifications" },
+        { "id": "offline", "label": "Offline behavior" }
+      ]
+    },
+    {
+      "id": "digital-marketing",
+      "name": "Digital marketing",
+      "deliverable_label": "Digital marketing campaign",
+      "synonyms": ["social media marketing", "paid advertising", "digital advertising", "campaign management"],
+      "detection": {
+        "strong": ["\\bdigital\\s+marketing\\b", "\\b(?:run|manage|launch|plan)\\s+(?:paid\\s+)?(?:digital\\s+)?(?:ads|advertising|marketing\\s+campaigns?)\\b", "\\b(?:instagram|facebook|tiktok|linkedin|google|youtube)\\s+(?:ads|advertisements?|campaigns?)\\b", "\\b(?:social\\s+media\\s+marketing|seo\\s+campaign|influencer\\s+campaign)\\b"],
+        "deliverables": ["\\b(?:instagram|facebook|tiktok|linkedin|google|youtube)\\s+(?:ads|advertisements?|campaigns?|marketing)\\b", "\\bmarketing\\s+campaign\\b"],
+        "objectives": ["\\b(?:generate\\s+leads|increase\\s+(?:sales|traffic|engagement|conversions)|brand\\s+awareness|campaign\\s+objective)\\b"],
+        "terminology": ["\\b(?:ad\\s+spend|advertising\\s+budget|kpis?|impressions|click[- ]through|conversion\\s+rate|content\\s+calendar)\\b"]
+      },
+      "categories": ["Marketing channels", "Campaign objectives", "Marketing budget", "Marketing reporting", "Marketing content"],
+      "essential_information": ["Target audience", "Channels", "Campaign objectives and KPIs", "Paid advertising budget and management fees", "Duration and reporting cadence", "Content production and approvals"],
+      "conditional_requirements": [
+        {
+          "id": "channels",
+          "label": "Marketing channels",
+          "category": "Marketing channels",
+          "when": ["\\b(?:digital\\s+marketing|marketing\\s+campaign|marketing\\s+strategy|run\\s+(?:paid\\s+)?ads?|advertising|(?:instagram|facebook|tiktok|linkedin|google|youtube)\\s+(?:ads?|advertisements?))\\b"],
+          "satisfied_by": ["\\b(?:instagram|facebook|tiktok|linkedin|google\\s+ads?|youtube|email\\s+marketing|seo|search\\s+ads?)\\b"],
+          "reason": "Marketing work is requested, but the channels are not identified.",
+          "question": "Which channels should we focus on, such as Instagram, Google Search, email, or LinkedIn?",
+          "priority": [3, 2, 2]
+        },
+        {
+          "id": "campaign_objective",
+          "label": "Campaign objective",
+          "category": "Campaign objectives",
+          "when": ["\\b(?:marketing\\s+campaign|campaign|advertising|paid\\s+ads?|digital\\s+marketing|(?:instagram|facebook|tiktok|linkedin|google|youtube)\\s+(?:ads?|advertisements?))\\b"],
+          "satisfied_by": ["\\b(?:goal|objective|aim|target)\\s+(?:is|:|of)\\b", "\\b(?:increase|generate|drive|grow)\\s+(?:sales|leads|traffic|engagement|awareness|conversions|visits)\\b"],
+          "reason": "The marketing activity is not tied to a measurable outcome.",
+          "question": "What outcome should this campaign prioritise: awareness, traffic, leads, sales, or store visits?",
+          "priority": [3, 2, 3]
+        },
+        {
+          "id": "ad_budget",
+          "label": "Advertising budget",
+          "category": "Marketing budget",
+          "when": ["\\b(?:paid\\s+ads?|advertis(?:e|ement|ing)|ad\\s+spend|sponsored\\s+posts?|(?:instagram|facebook|tiktok|linkedin|google|youtube)\\s+(?:ads?|advertisements?))\\b"],
+          "satisfied_by": ["\\b(?:ad|advertising|media)\\s+budget\\s*(?:is|of|:|around|about|up\\s+to)?\\s*(?:[$€£₹]\\s*\\d|\\d)", "\\bspend\\s+(?:up\\s+to\\s+)?(?:[$€£₹]|\\d)\\s*\\d*", "\\bbudget\\s+(?:is|of|:|around|about)\\s*(?:[$€£₹]|\\d)"],
+          "reason": "Paid advertising is requested, but the media-spend budget is not stated.",
+          "question": "What advertising spend should be allocated, separate from campaign-management fees?",
+          "priority": [3, 3, 3]
+        },
+        {
+          "id": "management_fees",
+          "label": "Campaign management fees",
+          "category": "Marketing fees",
+          "when": ["\\b(?:paid\\s+ads?|advertis(?:e|ement|ing)|campaign\\s+management|social\\s+media\\s+management|(?:instagram|facebook|tiktok|linkedin|google|youtube)\\s+(?:ads?|advertisements?))\\b"],
+          "satisfied_by": ["\\b(?:management|agency|service)\\s+fees?\\s*(?:are|is|:|of|around)?\\s*[$€£₹]?\\s*\\d", "\\b(?:retainer|management\\s+fee)\\s*(?:is|:|of|around)?\\s*[$€£₹]?\\s*\\d"],
+          "reason": "The request does not distinguish campaign-management fees from advertising spend.",
+          "question": "What campaign-management fee or retainer should be budgeted separately from ad spend?",
+          "priority": [2, 2, 2]
+        },
+        {
+          "id": "campaign_duration",
+          "label": "Campaign duration",
+          "category": "Campaign objectives",
+          "when": ["\\b(?:campaign|advertising|paid\\s+ads?|(?:instagram|facebook|tiktok|linkedin|google|youtube)\\s+(?:ads?|advertisements?))\\b"],
+          "satisfied_by": ["\\b(?:campaign|ads?|advertising)\\s+(?:will\\s+)?(?:run|last|start|end|duration)\\b", "\\bfor\\s+\\d+\\s+(?:days?|weeks?|months?)\\b"],
+          "reason": "The campaign period and start/end conditions are not specified.",
+          "question": "When should the campaign start and end, and is there a fixed campaign period?",
+          "priority": [2, 2, 2]
+        },
+        {
+          "id": "campaign_kpis",
+          "label": "Campaign KPIs",
+          "category": "Marketing reporting",
+          "when": ["\\b(?:campaign|advertising|paid\\s+ads?|marketing\\s+strategy|(?:instagram|facebook|tiktok|linkedin|google|youtube)\\s+(?:ads?|advertisements?))\\b"],
+          "satisfied_by": ["\\b(?:kpis?|success\\s+metrics?|conversion\\s+rate|cost\\s+per\\s+(?:lead|click|acquisition)|return\\s+on\\s+ad\\s+spend|roas)\\b"],
+          "reason": "Success measures are not defined, so campaign performance cannot be evaluated consistently.",
+          "question": "Which measures should define success, and what target should each measure meet?",
+          "priority": [2, 3, 2]
+        },
+        {
+          "id": "reporting_frequency",
+          "label": "Reporting frequency",
+          "category": "Marketing reporting",
+          "when": ["\\b(?:campaign|advertising|marketing\\s+management|social\\s+media\\s+management|(?:instagram|facebook|tiktok|linkedin|google|youtube)\\s+(?:ads?|advertisements?))\\b"],
+          "satisfied_by": ["\\b(?:weekly|biweekly|fortnightly|monthly|quarterly)\\s+(?:reports?|reporting|updates?)\\b", "\\b(?:reports?|reporting)\\s+(?:will\\s+be\\s+)?(?:weekly|biweekly|fortnightly|monthly|quarterly)\\b", "\\breport(?:ing)?\\s+(?:every|each|once\\s+a)\\s+(?:week|month|quarter)\\b"],
+          "reason": "The reporting cadence is not stated.",
+          "question": "How often should campaign performance be reported: weekly, monthly, or another schedule?",
+          "priority": [1, 2, 2]
+        },
+        {
+          "id": "target_audience",
+          "supersedes": ["audience"],
+          "label": "Target audience",
+          "category": "Marketing channels",
+          "when": ["\\b(?:campaign|advertising|paid\\s+ads?|digital\\s+marketing|social\\s+media\\s+marketing|(?:instagram|facebook|tiktok|linkedin|google|youtube)\\s+(?:ads?|advertisements?))\\b"],
+          "satisfied_by": ["\\b(?:target\\s+audience|audience\\s+is|targeting\\s+\\w+|for\\s+(?:women|men|adults?|parents?|students?|businesses|customers?|visitors?|homeowners?))\\b"],
+          "reason": "The campaign audience is not described, limiting channel and creative decisions.",
+          "question": "Who should this campaign reach? Please describe the intended audience or customer segment.",
+          "priority": [2, 2, 2]
+        },
+        {
+          "id": "content_owner",
+          "label": "Marketing content responsibility",
+          "category": "Marketing content",
+          "when": ["\\b(?:social\\s+media\\s+management|social\\s+media\\s+posts?|marketing\\s+content|content\\s+creation|campaign\\s+creative)\\b"],
+          "satisfied_by": ["\\b(?:we|i|client|you|agency|team)\\s+(?:will\\s+)?(?:write|create|produce|provide|approve|supply)\\s+(?:the\\s+)?(?:social\\s+media\\s+)?(?:content|posts?|creative|images|videos?)\\b"],
+          "reason": "The request does not assign responsibility for producing campaign content.",
+          "question": "Who will create and supply the campaign content and creative assets?",
+          "priority": [2, 2, 2]
+        },
+        {
+          "id": "approval_workflow",
+          "label": "Content approval workflow",
+          "category": "Marketing content",
+          "when": ["\\b(?:social\\s+media\\s+management|social\\s+media\\s+posts?|campaign\\s+content|marketing\\s+content)\\b"],
+          "satisfied_by": ["\\b(?:approve|approval|sign[- ]off)\\s+(?:the\\s+)?(?:content|posts?|creative|campaign)\\b", "\\b(?:content|posts?|creative)\\s+(?:will\\s+be\\s+)?approved\\s+by\\b"],
+          "reason": "No review or approval step is described for content before publication.",
+          "question": "Who approves posts or campaign creative, and how much review time should be allowed?",
+          "priority": [2, 2, 2]
+        },
+        {
+          "id": "content_frequency",
+          "label": "Content publishing frequency",
+          "category": "Marketing content",
+          "when": ["\\b(?:social\\s+media\\s+management|social\\s+media\\s+posts?|marketing\\s+content|content\\s+creation|posting\\s+schedule)\\b"],
+          "satisfied_by": ["\\b\\d+\\s+(?:posts?|videos?|reels?)\\s+(?:per|a)\\s+(?:day|week|month)\\b", "\\b(?:daily|weekly|biweekly|fortnightly|monthly)\\s+(?:posting|content|posts?|updates?)\\b"],
+          "reason": "The number or cadence of campaign content items is not defined.",
+          "question": "How often should content be published, and how many posts or other assets are included?",
+          "priority": [2, 2, 2]
+        },
+        {
+          "id": "community_management",
+          "label": "Community management responsibility",
+          "category": "Marketing community",
+          "when": ["\\b(?:community\\s+management|manage\\s+(?:the\\s+)?online\\s+community|social\\s+media\\s+management)\\b"],
+          "satisfied_by": ["\\b(?:reply|respond|moderate|manage)\\s+(?:to\\s+)?(?:comments?|messages?|the\\s+community)\\b", "\\bcommunity\\s+management\\b", "\\b(?:exclude|not\\s+include|no)\\s+community\\s+management\\b"],
+          "reason": "It is unclear who will monitor and respond to audience comments or messages.",
+          "question": "Who will monitor comments and direct messages, and what response or moderation responsibilities are included?",
+          "priority": [2, 2, 2]
+        }
+      ],
+      "extractions": [
+        {
+          "id": "channels",
+          "label": "Marketing channel",
+          "category": "Marketing channels",
+          "patterns": ["\\b(?:instagram|facebook|tiktok|linkedin|google\\s+ads?|youtube|email\\s+marketing|seo|search\\s+ads?)\\b"],
+          "brief_field": "channels"
+        },
+        {
+          "id": "campaign_objective",
+          "label": "Campaign objective",
+          "category": "Campaign objectives",
+          "patterns": ["\\b(?:brand\\s+awareness|generate\\s+leads|increase\\s+(?:sales|traffic|engagement|conversions)|drive\\s+(?:sales|traffic|store\\s+visits))\\b"],
+          "brief_field": "campaign_objective"
+        },
+        {
+          "id": "audience",
+          "label": "Campaign audience",
+          "category": "Marketing channels",
+          "patterns": ["\\b(?:target\\s+audience|audience\\s+is|targeting\\s+\\w+)[^.;\\n]{0,60}"],
+          "brief_field": "audience"
+        },
+        {
+          "id": "content_frequency",
+          "label": "Content publishing frequency",
+          "category": "Marketing content",
+          "patterns": ["\\b(?:\\d+\\s+(?:posts?|videos?|reels?)\\s+(?:per|a)\\s+(?:day|week|month)|(?:daily|weekly|biweekly|fortnightly|monthly)\\s+(?:posting|content|posts?|updates?))\\b"],
+          "brief_field": "content_frequency"
+        },
+        {
+          "id": "management_fees",
+          "label": "Campaign management fee",
+          "category": "Marketing fees",
+          "patterns": ["\\b(?:management|agency|service)\\s+fees?\\s*(?:are|is|:|of|around)?\\s*[$€£₹]?\\s*\\d[^.;\\n]{0,40}"],
+          "brief_field": "management_fees"
+        },
+        {
+          "id": "community_management",
+          "label": "Community management",
+          "category": "Marketing community",
+          "patterns": ["\\b(?:community\\s+management|manage\\s+(?:the\\s+)?online\\s+community|moderate\\s+(?:comments?|messages?))\\b"],
+          "brief_field": "community_management"
+        },
+        {
+          "id": "influencers",
+          "label": "Influencer collaboration",
+          "category": "Marketing channels",
+          "patterns": ["\\b(?:influencer|creator)\\s+(?:collaboration|partnership|campaign|marketing)\\b"],
+          "brief_field": "influencers"
+        }
+      ],
+      "ambiguities": [
+        {
+          "id": "guaranteed_performance",
+          "pattern": "\\b(?:guarantee|guaranteed)\\s+(?:\\d+\\s+)?(?:sales|leads|followers|views|clicks|conversions|viral)\\b",
+          "text": "Guaranteed campaign outcome needs clarification",
+          "reason": "The request names an outcome guarantee without defining measurement, attribution, or limits.",
+          "question": "How should this outcome be measured, over what period, and what assumptions apply to the guarantee?",
+          "priority": [3, 2, 3]
+        }
+      ],
+      "contradiction_rules": [
+        {
+          "id": "reporting_cadence",
+          "topic": "Marketing reporting cadence",
+          "left": ["\\b(?:reports?|reporting)\\s+(?:will\\s+be\\s+)?weekly\\b"],
+          "right": ["\\b(?:reports?|reporting)\\s+(?:will\\s+be\\s+)?monthly\\b"],
+          "question": "The request specifies both weekly and monthly reporting. Which cadence should apply?"
+        }
+      ],
+      "question_templates": {
+        "channels": "Which channels should we focus on, such as Instagram, Google Search, email, or LinkedIn?",
+        "campaign_objective": "What outcome should this campaign prioritise: awareness, traffic, leads, sales, or store visits?",
+        "ad_budget": "What advertising spend should be allocated, separate from campaign-management fees?",
+        "campaign_duration": "When should the campaign start and end, and is there a fixed campaign period?",
+        "campaign_kpis": "Which measures should define success, and what target should each measure meet?",
+        "reporting_frequency": "How often should campaign performance be reported: weekly, monthly, or another schedule?",
+        "management_fees": "What campaign-management fee or retainer should be budgeted separately from ad spend?",
+        "target_audience": "Who should this campaign reach? Please describe the intended audience or customer segment.",
+        "content_frequency": "How often should content be published, and how many posts or other assets are included?",
+        "community_management": "Who will monitor comments and direct messages, and what response or moderation responsibilities are included?"
+      },
+      "deliverables": ["Campaign plan", "Channel-specific content", "Performance report"],
+      "risks": [
+        {
+          "id": "guarantee_risk",
+          "when": ["\\b(?:guarantee|guaranteed)\\s+(?:\\d+\\s+)?(?:sales|leads|followers|views|clicks|conversions)\\b"],
+          "text": "Potential commercial risk: guaranteed marketing results may depend on factors outside the delivery team's control",
+          "reason": "Clarify the measurement window, attribution method, and assumptions before agreeing to a performance guarantee."
+        }
+      ],
+      "dependencies": ["Audience and objective before channel planning", "Approved creative before publishing", "Tracking setup before performance reporting"],
+      "best_practices": [
+        {
+          "id": "experiment_plan",
+          "when": ["\\b(?:campaign|advertising|paid\\s+ads?|(?:instagram|facebook|tiktok|linkedin|google|youtube)\\s+(?:ads?|advertisements?))\\b"],
+          "text": "Suggested: consider an A/B testing plan",
+          "reason": "Testing variants can improve campaign learning, but it was not requested."
+        }
+      ],
+      "priority_rules": {
+        "channels": [3, 2, 2],
+        "campaign_objective": [3, 2, 3],
+        "ad_budget": [3, 3, 3],
+        "campaign_duration": [2, 2, 2],
+        "campaign_kpis": [2, 3, 2],
+        "reporting_frequency": [1, 2, 2],
+        "management_fees": [2, 2, 2],
+        "target_audience": [2, 2, 2],
+        "content_owner": [2, 2, 2],
+        "approval_workflow": [2, 2, 2],
+        "content_frequency": [2, 2, 2],
+        "community_management": [2, 2, 2]
+      },
+      "brief_fields": [
+        { "id": "channels", "label": "Marketing channels" },
+        { "id": "campaign_objective", "label": "Campaign objectives" },
+        { "id": "ad_budget", "label": "Advertising budget" },
+        { "id": "campaign_duration", "label": "Campaign duration" },
+        { "id": "campaign_kpis", "label": "Campaign KPIs" },
+        { "id": "reporting_frequency", "label": "Reporting frequency" },
+        { "id": "management_fees", "label": "Campaign management fees" },
+        { "id": "target_audience", "label": "Target audience" },
+        { "id": "content_owner", "label": "Content production responsibility" },
+        { "id": "approval_workflow", "label": "Approval workflow" },
+        { "id": "content_frequency", "label": "Content publishing frequency" },
+        { "id": "community_management", "label": "Community management" },
+        { "id": "audience", "label": "Campaign audience" },
+        { "id": "influencers", "label": "Influencer collaborations" }
+      ]
+    },
+    {
+      "id": "graphic-design-branding",
+      "name": "Graphic design and branding",
+      "deliverable_label": "Branding / logo",
+      "synonyms": ["graphic design", "brand identity", "logo design", "visual identity"],
+      "detection": {
+        "strong": ["\\b(?:brand\\s+identity|visual\\s+identity|branding\\s+(?:package|project|kit)|logo\\s+design)\\b", "\\b(?:design|create)\\s+(?:a\\s+)?(?:new\\s+)?logo\\b", "\\bgraphic\\s+design\\s+(?:project|work|services?)\\b"],
+        "deliverables": ["\\b(?:logo|brand\\s+guidelines|style\\s+guide|brand\\s+kit|business\\s+cards?|packaging|flyer|poster|brochure)\\b"],
+        "objectives": ["\\b(?:rebrand|brand\\s+recognition|visual\\s+consistency|brand\\s+voice)\\b"],
+        "terminology": ["\\b(?:typography|colour\\s+palette|color\\s+palette|vector\\s+files?|source\\s+files?)\\b"]
+      },
+      "categories": ["Brand identity", "Design assets", "Design rights"],
+      "essential_information": ["Required design assets and variations", "Brand references and usage", "Editable and export formats", "Ownership and licensing", "Revision limits and approval"],
+      "conditional_requirements": [
+        {
+          "id": "delivery_formats",
+          "label": "Design delivery formats",
+          "category": "Design assets",
+          "when": ["\\b(?:logo|brand\\s+identity|branding\\s+(?:package|kit)|brand\\s+guidelines|graphic\\s+design)\\b"],
+          "satisfied_by": ["\\b(?:svg|png|jpg|jpeg|pdf|eps|ai\\s+file|figma\\s+file|source\\s+files?)\\b"],
+          "reason": "Design is requested, but usable export and editable file formats are not named.",
+          "question": "Which final file formats do you need, including editable source files and web/print exports?",
+          "priority": [2, 2, 2]
+        },
+        {
+          "id": "usage_rights",
+          "label": "Design ownership and usage rights",
+          "category": "Design rights",
+          "when": ["\\b(?:logo|brand\\s+identity|branding\\s+(?:package|kit)|graphic\\s+design)\\b"],
+          "satisfied_by": ["\\b(?:ownership|copyright|usage\\s+rights?|license|licence|transfer\\s+(?:the\\s+)?rights?)\\b"],
+          "reason": "The request does not define ownership or usage rights for the final artwork.",
+          "question": "Who will own the final artwork and source files, and what usage rights should be transferred?",
+          "priority": [2, 3, 2]
+        },
+        {
+          "id": "brand_references",
+          "label": "Brand references",
+          "category": "Brand identity",
+          "when": ["\\b(?:logo|brand\\s+identity|rebrand|branding\\s+(?:package|kit))\\b"],
+          "satisfied_by": ["\\b(?:brand\\s+colou?rs?|colour\\s+palette|color\\s+palette|brand\\s+guidelines|reference\\s+(?:logos?|brands?|designs?)|existing\\s+logo)\\b"],
+          "reason": "No brand references or visual direction are described.",
+          "question": "Do you have existing brand guidelines, colours, references, or examples the design should follow?",
+          "priority": [1, 2, 2]
+        }
+      ],
+      "extractions": [
+        {
+          "id": "formats",
+          "label": "Requested design formats",
+          "category": "Design assets",
+          "patterns": ["\\b(?:svg|png|jpg|jpeg|pdf|eps|figma|illustrator|source\\s+files?)\\b"],
+          "brief_field": "delivery_formats"
+        },
+        {
+          "id": "brand_guidelines",
+          "label": "Brand guidelines",
+          "category": "Brand identity",
+          "patterns": ["\\b(?:brand\\s+guidelines|style\\s+guide|brand\\s+kit|colour\\s+palette|color\\s+palette)\\b"],
+          "brief_field": "brand_guidelines"
+        }
+      ],
+      "ambiguities": [
+        {
+          "id": "revision_expectations",
+          "pattern": "\\b(?:unlimited|as\\s+many\\s+as\\s+needed)\\s+revisions?\\b",
+          "text": "Design revision expectations may be unbounded",
+          "reason": "An unlimited revision statement can create open-ended approval cycles.",
+          "question": "Would you like to set a number of included revision rounds and define what counts as a new direction?",
+          "priority": [2, 2, 2]
+        }
+      ],
+      "contradiction_rules": [
+        {
+          "id": "ownership",
+          "topic": "Artwork ownership",
+          "left": ["\\b(?:client|customer)\\s+(?:will\\s+)?own(?:s)?\\s+(?:the\\s+)?(?:copyright|source\\s+files?|rights?)\\b"],
+          "right": ["\\b(?:designer|agency|studio)\\s+(?:will\\s+)?retain(?:s)?\\s+(?:the\\s+)?(?:ownership|copyright|rights?)\\b"],
+          "question": "The request assigns artwork ownership to both the client and the designer. Which ownership arrangement should apply?"
+        }
+      ],
+      "question_templates": {
+        "delivery_formats": "Which final file formats do you need, including editable source files and web/print exports?",
+        "usage_rights": "Who will own the final artwork and source files, and what usage rights should be transferred?",
+        "brand_references": "Do you have existing brand guidelines, colours, references, or examples the design should follow?"
+      },
+      "deliverables": ["Logo and visual identity files", "Brand guidelines", "Print and digital asset exports"],
+      "risks": [
+        {
+          "id": "rights_risk",
+          "when": ["\\b(?:logo|brand\\s+identity|branding\\s+(?:package|kit))\\b"],
+          "text": "Suggested: confirm font, stock-image, and third-party asset licensing",
+          "reason": "Third-party asset licences may limit where the final design can be used."
+        }
+      ],
+      "dependencies": ["Approved creative direction before final artwork", "Ownership terms before source-file handoff", "Print specifications before production exports"],
+      "best_practices": [
+        {
+          "id": "brand_usage",
+          "when": ["\\b(?:logo|brand\\s+identity|branding\\s+(?:package|kit))\\b"],
+          "text": "Suggested: include a concise logo-use guide",
+          "reason": "A usage guide can help keep future brand applications consistent."
+        }
+      ],
+      "priority_rules": {
+        "delivery_formats": [2, 2, 2],
+        "usage_rights": [2, 3, 2],
+        "brand_references": [1, 2, 2]
+      },
+      "brief_fields": [
+        { "id": "delivery_formats", "label": "Delivery formats" },
+        { "id": "usage_rights", "label": "Ownership and usage rights" },
+        { "id": "brand_references", "label": "Brand references" },
+        { "id": "brand_guidelines", "label": "Brand guidelines" }
+      ]
+    },
+    {
+      "id": "content-writing-editing",
+      "name": "Content writing and editing",
+      "deliverable_label": "Content writing and editing",
+      "synonyms": ["copywriting", "content writing", "editing", "blog writing"],
+      "detection": {
+        "strong": ["\\b(?:write|edit|proofread|rewrite)\\s+(?:\\d+\\s+)?(?:the\\s+)?(?:website\\s+)?(?:copy|content|blog\\s+posts?|articles?|newsletter|manuscript)\\b", "\\b(?:content\\s+writing|copywriting|editorial\\s+services?)\\b"],
+        "deliverables": ["\\b(?:blog\\s+posts?|articles?|website\\s+copy|product\\s+descriptions?|newsletter\\s+content|manuscript\\s+editing)\\b"],
+        "objectives": ["\\b(?:editorial\\s+calendar|thought\\s+leadership|search[- ]optimized\\s+content|content\\s+strategy)\\b"],
+        "terminology": ["\\b(?:word\\s+count|tone\\s+of\\s+voice|style\\s+guide|keywords?|proofread|copy\\s+edit)\\b"]
+      },
+      "categories": ["Content deliverables", "Content voice", "Content workflow"],
+      "essential_information": ["Content types and quantity", "Audience and tone of voice", "Source material and fact-checking", "SEO terms where relevant", "Approval, revisions, and usage rights"],
+      "conditional_requirements": [
+        {
+          "id": "content_format",
+          "label": "Content formats and quantity",
+          "category": "Content deliverables",
+          "when": ["\\b(?:write|edit|proofread|create)\\s+(?:the\\s+)?(?:content|copy|articles?|posts?|newsletter|descriptions?)\\b", "\\b(?:content\\s+writing|copywriting)\\b"],
+          "satisfied_by": ["\\b\\d+\\s+(?:words?|articles?|posts?|pages?|emails?|descriptions?)\\b", "\\b(?:blog\\s+posts?|articles?|website\\s+copy|newsletter|product\\s+descriptions?)\\b"],
+          "reason": "The content work is requested, but the deliverable format or quantity is not defined.",
+          "question": "What content formats and quantities are needed, such as a word count, number of pages, or number of posts?",
+          "priority": [3, 2, 2]
+        },
+        {
+          "id": "content_quantity",
+          "label": "Content quantity",
+          "category": "Content deliverables",
+          "when": ["\\b(?:write|edit|proofread|create)\\s+(?:\\d+\\s+)?(?:the\\s+)?(?:content|copy|articles?|posts?|newsletter|descriptions?)\\b", "\\b(?:content\\s+writing|copywriting)\\b"],
+          "satisfied_by": ["\\b\\d+\\s+(?:words?|articles?|posts?|pages?|emails?|descriptions?)\\b"],
+          "reason": "The number or length of requested content items is not stated.",
+          "question": "How many pieces or words should be delivered, and how long should each piece be?",
+          "priority": [3, 2, 2]
+        },
+        {
+          "id": "tone",
+          "label": "Content tone and voice",
+          "category": "Content voice",
+          "when": ["\\b(?:write|edit|proofread|create)\\s+(?:\\d+\\s+)?(?:the\\s+)?(?:content|copy|articles?|posts?|newsletter)\\b", "\\b(?:content\\s+writing|copywriting)\\b"],
+          "satisfied_by": ["\\b(?:tone|voice|style\\s+guide|brand\\s+voice)\\s*(?:is|:|should\\s+be)\\b", "\\b(?:friendly|formal|conversational|technical|playful|authoritative)\\s+(?:tone|voice|style)\\b"],
+          "reason": "The intended tone and editorial voice are not described.",
+          "question": "What tone should the writing use, and do you have a style guide or sample content to follow?",
+          "priority": [1, 2, 2]
+        },
+        {
+          "id": "source_material",
+          "label": "Source material and fact-checking",
+          "category": "Content workflow",
+          "when": ["\\b(?:write|edit|proofread|create)\\s+(?:\\d+\\s+)?(?:the\\s+)?(?:content|copy|articles?|posts?|newsletter)\\b", "\\b(?:content\\s+writing|copywriting)\\b"],
+          "satisfied_by": ["\\b(?:research|source\\s+material|interview|notes|facts|references|drafts?)\\b"],
+          "reason": "The request does not say what source information the writer can rely on.",
+          "question": "Will you provide source notes and facts, or should the writer research and verify the material?",
+          "priority": [2, 2, 2]
+        },
+        {
+          "id": "seo_keywords",
+          "label": "SEO keywords",
+          "category": "Content workflow",
+          "when": ["\\b(?:seo|search[- ]optimized|search[- ]optimised)\\b"],
+          "satisfied_by": ["\\b(?:seo\\s+keywords?|target\\s+keywords?|search\\s+terms?)\\b"],
+          "reason": "Search-focused writing is requested without target keywords or search intent.",
+          "question": "Are there target keywords, search intents, or competitor examples the content should address?",
+          "priority": [1, 2, 2]
+        }
+      ],
+      "extractions": [
+        {
+          "id": "quantity",
+          "label": "Content quantity",
+          "category": "Content deliverables",
+          "patterns": ["\\b\\d+\\s+(?:words?|articles?|posts?|pages?|emails?|descriptions?)\\b"],
+          "brief_field": "content_format"
+        },
+        {
+          "id": "tone",
+          "label": "Writing tone",
+          "category": "Content voice",
+          "patterns": ["\\b(?:friendly|formal|conversational|technical|playful|authoritative|warm|concise)\\s+(?:tone|voice|style)\\b"],
+          "brief_field": "tone"
+        }
+      ],
+      "ambiguities": [
+        {
+          "id": "content_quality",
+          "pattern": "\\b(?:engaging|compelling|high[- ]quality|seo[- ]friendly)\\s+(?:content|copy|articles?|posts?)\\b",
+          "text": "Content quality target is subjective",
+          "reason": "The quality adjective is not tied to an editorial or measurable acceptance standard.",
+          "question": "What should make the content successful: a reading level, brand voice, search target, conversion goal, or another criterion?",
+          "priority": [1, 2, 2]
+        }
+      ],
+      "contradiction_rules": [],
+      "question_templates": {
+        "content_format": "What content formats are needed, such as website copy, blog posts, product descriptions, or newsletters?",
+        "content_quantity": "How many pieces or words should be delivered, and how long should each piece be?",
+        "tone": "What tone should the writing use, and do you have a style guide or sample content to follow?",
+        "source_material": "Will you provide source notes and facts, or should the writer research and verify the material?",
+        "seo_keywords": "Are there target keywords, search intents, or competitor examples the content should address?"
+      },
+      "deliverables": ["Draft content", "Edited and proofread copy", "Content handoff in agreed format"],
+      "risks": [
+        {
+          "id": "unverified_claims",
+          "when": ["\\b(?:medical|financial|legal|health)\\s+(?:advice|claims?|content)\\b"],
+          "text": "Suggested: assign subject-matter review for regulated or sensitive claims",
+          "reason": "Specialist review may be needed for accuracy; no review responsibility was specified."
+        }
+      ],
+      "dependencies": ["Approved source material before drafting", "Brand voice before editing", "Client review before publication"],
+      "best_practices": [
+        {
+          "id": "editorial_review",
+          "when": ["\\b(?:write|edit|proofread|content\\s+writing|copywriting)\\b"],
+          "text": "Suggested: define one final editorial review pass",
+          "reason": "A defined review pass can reduce rework but was not requested."
+        }
+      ],
+      "priority_rules": {
+        "content_format": [3, 2, 2],
+        "content_quantity": [3, 2, 2],
+        "tone": [1, 2, 2],
+        "source_material": [2, 2, 2],
+        "seo_keywords": [1, 2, 2]
+      },
+      "brief_fields": [
+        { "id": "content_format", "label": "Content formats and quantity" },
+        { "id": "content_quantity", "label": "Content quantity" },
+        { "id": "tone", "label": "Tone and voice" },
+        { "id": "source_material", "label": "Source material" },
+        { "id": "seo_keywords", "label": "SEO keywords" }
+      ]
+    },
+    {
+      "id": "data-analytics-bi",
+      "name": "Data analytics and business intelligence",
+      "deliverable_label": "Data analytics and dashboard",
+      "synonyms": ["data analytics", "business intelligence", "BI dashboard", "data reporting"],
+      "detection": {
+        "strong": ["\\b(?:data\\s+analytics|business\\s+intelligence|bi\\s+dashboard|analytics\\s+dashboard)\\b", "\\b(?:build|create|develop)\\s+(?:a\\s+)?(?:data|analytics|reporting)\\s+dashboard\\b", "\\bdata\\s+(?:analysis|visuali[sz]ation|pipeline)\\b"],
+        "deliverables": ["\\b(?:dashboard|data\\s+report|analytics\\s+report|business\\s+intelligence)\\b"],
+        "objectives": ["\\b(?:track|measure|monitor|analyse|analyze)\\s+(?:business\\s+)?(?:kpis?|metrics?|performance|revenue|retention)\\b"],
+        "terminology": ["\\b(?:data\\s+sources?|etl|data\\s+quality|refresh\\s+rate|warehouse|sql|power\\s*bi|tableau|looker)\\b"]
+      },
+      "categories": ["Analytics data sources", "Analytics metrics", "Analytics outputs", "Analytics access"],
+      "essential_information": ["Data sources and formats", "Metric definitions", "Dashboard or report outputs", "Refresh schedule", "Access permissions and integrations", "Data quality expectations"],
+      "conditional_requirements": [
+        {
+          "id": "data_sources",
+          "label": "Data sources",
+          "category": "Analytics data sources",
+          "when": ["\\b(?:dashboard|data\\s+analysis|analytics|business\\s+intelligence|reporting)\\b"],
+          "satisfied_by": ["\\b(?:data\\s+from|data\\s+source|source\\s+data|salesforce|hubspot|google\\s+analytics|google\\s+sheets|spreadsheet|csv|database|warehouse|api)\\b"],
+          "reason": "An analytics output is requested, but its data sources are not identified.",
+          "question": "Which systems or files should supply the data, and who can provide access?",
+          "priority": [3, 3, 3]
+        },
+        {
+          "id": "kpi_definitions",
+          "label": "KPI definitions",
+          "category": "Analytics metrics",
+          "when": ["\\b(?:dashboard|data\\s+analysis|analytics|business\\s+intelligence|reporting)\\b"],
+          "satisfied_by": ["\\b(?:kpis?|metrics?|measures?)\\s*(?:include|are|:|such\\s+as)\\b", "\\b(?:conversion\\s+rate|retention\\s+rate|churn\\s+rate|average\\s+order\\s+value|monthly\\s+recurring\\s+revenue|mrr)\\b"],
+          "reason": "The measures for the requested analysis are not defined.",
+          "question": "Which KPIs should the analysis show, and how should each one be calculated?",
+          "priority": [3, 3, 2]
+        },
+        {
+          "id": "refresh_schedule",
+          "label": "Data refresh schedule",
+          "category": "Analytics outputs",
+          "when": ["\\b(?:dashboard|live\\s+report|automated\\s+report|analytics\\s+dashboard)\\b"],
+          "satisfied_by": ["\\b(?:refresh|update|sync|load)\\s+(?:the\\s+)?data\\s+(?:every|daily|hourly|weekly|monthly|in\\s+real\\s+time)\\b", "\\b(?:daily|hourly|weekly|monthly|real[- ]time)\\s+(?:data\\s+)?(?:refresh|updates?|sync)\\b"],
+          "reason": "The dashboard's data refresh timing is not specified.",
+          "question": "How often should the data refresh, and is near-real-time updating required?",
+          "priority": [2, 3, 2]
+        },
+        {
+          "id": "data_formats",
+          "label": "Data formats",
+          "category": "Analytics formats",
+          "when": ["\\b(?:dashboard|data\\s+analysis|analytics|business\\s+intelligence|reporting)\\b"],
+          "satisfied_by": ["\\b(?:csv|xlsx?|excel|json|parquet|sql\\s+table|spreadsheet)\\b"],
+          "reason": "The expected source-data formats are not identified.",
+          "question": "What formats will the source data use, such as CSV, Excel, JSON, or a database table?",
+          "priority": [2, 2, 2]
+        },
+        {
+          "id": "reporting_frequency",
+          "label": "Report delivery frequency",
+          "category": "Analytics outputs",
+          "when": ["\\b(?:dashboard|analytics\\s+report|data\\s+report|business\\s+intelligence|reporting)\\b"],
+          "satisfied_by": ["\\b(?:weekly|biweekly|fortnightly|monthly|quarterly|daily)\\s+(?:reports?|reporting|updates?)\\b", "\\b(?:reports?|reporting)\\s+(?:will\\s+be\\s+)?(?:weekly|biweekly|fortnightly|monthly|quarterly|daily)\\b", "\\breport(?:ing)?\\s+(?:every|each|once\\s+a)\\s+(?:day|week|month|quarter)\\b"],
+          "reason": "The report delivery cadence is not stated.",
+          "question": "How often should reports be delivered or reviewed?",
+          "priority": [1, 2, 2]
+        },
+        {
+          "id": "access_permissions",
+          "label": "Data access permissions",
+          "category": "Analytics access",
+          "when": ["\\b(?:dashboard|data\\s+analysis|analytics|business\\s+intelligence)\\b"],
+          "satisfied_by": ["\\b(?:access|permissions?|roles?|credentials|account|read[- ]only|privacy)\\b"],
+          "reason": "Data access, account permissions, and sensitive-data constraints are not described.",
+          "question": "Who needs access to the data and dashboard, and what permission levels or privacy restrictions apply?",
+          "priority": [2, 3, 2]
+        },
+        {
+          "id": "data_quality",
+          "label": "Data quality expectations",
+          "category": "Analytics data sources",
+          "when": ["\\b(?:data\\s+analysis|analytics|business\\s+intelligence|dashboard)\\b"],
+          "satisfied_by": ["\\b(?:data\\s+quality|missing\\s+data|duplicate\\s+data|data\\s+cleaning|validation|accuracy\\s+threshold)\\b"],
+          "reason": "The request does not define how incomplete or inconsistent source data should be handled.",
+          "question": "Are there known data-quality issues, and how should missing, duplicate, or inconsistent records be treated?",
+          "priority": [2, 2, 2]
+        }
+      ],
+      "extractions": [
+        {
+          "id": "data_sources",
+          "label": "Data source",
+          "category": "Analytics data sources",
+          "patterns": ["\\b(?:salesforce|hubspot|google\\s+analytics|google\\s+sheets|excel|csv|postgresql|mysql|snowflake|bigquery|tableau|power\\s*bi|looker)\\b"],
+          "brief_field": "data_sources"
+        },
+        {
+          "id": "data_formats",
+          "label": "Data format",
+          "category": "Analytics formats",
+          "patterns": ["\\b(?:csv|xlsx?|excel|json|parquet|sql\\s+table|spreadsheet)\\b"],
+          "brief_field": "data_formats"
+        },
+        {
+          "id": "output",
+          "label": "Analytics output",
+          "category": "Analytics outputs",
+          "patterns": ["\\b(?:interactive\\s+dashboard|executive\\s+dashboard|weekly\\s+report|monthly\\s+report|cohort\\s+analysis|sales\\s+forecast)\\b"],
+          "brief_field": "outputs"
+        },
+        {
+          "id": "metrics",
+          "label": "Requested metrics",
+          "category": "Analytics metrics",
+          "patterns": ["\\b(?:conversion\\s+rate|retention\\s+rate|churn\\s+rate|average\\s+order\\s+value|customer\\s+acquisition\\s+cost|return\\s+on\\s+investment|revenue\\s+growth)\\b"],
+          "brief_field": "kpi_definitions"
+        }
+      ],
+      "ambiguities": [
+        {
+          "id": "real_time",
+          "pattern": "\\b(?:real[- ]time|live)\\s+(?:data|dashboard|reporting)\\b",
+          "text": "Real-time analytics latency is unclear",
+          "reason": "The request asks for live data without defining an acceptable refresh delay.",
+          "question": "What maximum delay counts as real time for this dashboard?",
+          "priority": [2, 2, 2]
+        }
+      ],
+      "contradiction_rules": [
+        {
+          "id": "report_frequency",
+          "topic": "Analytics reporting frequency",
+          "left": ["\\b(?:reports?|reporting)\\s+(?:will\\s+be\\s+)?weekly\\b"],
+          "right": ["\\b(?:reports?|reporting)\\s+(?:will\\s+be\\s+)?monthly\\b"],
+          "question": "The request specifies both weekly and monthly reporting. Which schedule should be used?"
+        }
+      ],
+      "question_templates": {
+        "data_sources": "Which systems or files should supply the data, and who can provide access?",
+        "data_formats": "What formats will the source data use, such as CSV, Excel, JSON, or a database table?",
+        "reporting_frequency": "How often should reports be delivered or reviewed?",
+        "kpi_definitions": "Which KPIs should the analysis show, and how should each one be calculated?",
+        "refresh_schedule": "How often should the data refresh, and is near-real-time updating required?",
+        "access_permissions": "Who needs access to the data and dashboard, and what permission levels or privacy restrictions apply?",
+        "data_quality": "Are there known data-quality issues, and how should missing, duplicate, or inconsistent records be treated?"
+      },
+      "deliverables": ["Metric definitions", "Dashboard or report", "Data-refresh and access setup"],
+      "risks": [
+        {
+          "id": "undefined_kpis",
+          "when": ["\\b(?:dashboard|analytics|business\\s+intelligence)\\b"],
+          "text": "Suggested: assign an owner for approving KPI definitions",
+          "reason": "Different stakeholders may calculate the same metric differently."
+        }
+      ],
+      "dependencies": ["Source access before pipeline design", "Metric definitions before dashboard validation", "Data-quality review before reporting results"],
+      "best_practices": [
+        {
+          "id": "metric_dictionary",
+          "when": ["\\b(?:dashboard|analytics|business\\s+intelligence)\\b"],
+          "text": "Suggested: maintain a shared metric dictionary",
+          "reason": "A metric dictionary can reduce inconsistent interpretations across reports."
+        }
+      ],
+      "priority_rules": {
+        "data_sources": [3, 3, 3],
+        "data_formats": [2, 2, 2],
+        "reporting_frequency": [1, 2, 2],
+        "kpi_definitions": [3, 3, 2],
+        "refresh_schedule": [2, 3, 2],
+        "access_permissions": [2, 3, 2],
+        "data_quality": [2, 2, 2]
+      },
+      "brief_fields": [
+        { "id": "data_sources", "label": "Data sources" },
+        { "id": "data_formats", "label": "Data formats" },
+        { "id": "kpi_definitions", "label": "KPI definitions" },
+        { "id": "reporting_frequency", "label": "Report delivery frequency" },
+        { "id": "refresh_schedule", "label": "Data refresh schedule" },
+        { "id": "access_permissions", "label": "Data access permissions" },
+        { "id": "data_quality", "label": "Data quality expectations" },
+        { "id": "outputs", "label": "Analytics outputs" }
+      ]
+    },
+    {
+      "id": "booking-appointment-systems",
+      "name": "Booking and appointment systems",
+      "deliverable_label": "Booking and appointment system",
+      "synonyms": ["online booking", "appointment system", "reservation system", "scheduling system"],
+      "detection": {
+        "strong": ["\\b(?:build|create|develop|launch)\\s+(?:an?\\s+)?(?:online\\s+)?(?:booking|appointment|reservation)\\s+system\\b", "\\b(?:online\\s+)?(?:booking|appointment|reservation)\\s+platform\\b", "\\bappointment\\s+booking\\s+system\\b"],
+        "deliverables": ["\\b(?:online\\s+booking|appointment\\s+system|reservation\\s+system|booking\\s+website)\\b"],
+        "objectives": ["\\b(?:book|schedule|reserve)\\s+(?:appointments?|classes|rooms?|services?|tables?)\\b"],
+        "terminology": ["\\b(?:availability|time\\s+slots?|calendar\\s+sync|cancellations?|reminders?)\\b"]
+      },
+      "categories": ["Booking inventory", "Booking availability", "Booking workflow"],
+      "essential_information": ["What can be booked", "Availability and time zones", "Booking duration and capacity", "Cancellation and rescheduling rules", "Notifications and payment behavior"],
+      "conditional_requirements": [
+        {
+          "id": "bookable_item",
+          "supersedes": ["booking"],
+          "label": "Bookable service or resource",
+          "category": "Booking inventory",
+          "when": ["\\b(?:booking|appointment|reservation|scheduling)\\s+(?:system|platform|website|feature|online)\\b", "\\bonline\\s+(?:booking|appointments?|reservations?)\\b"],
+          "satisfied_by": ["\\b(?:book|schedule|reserve)\\s+(?:a\\s+|an\\s+|the\\s+)?(?:appointment|class|room|table|service|consultation|session|slot)s?\\b", "\\b(?:appointments?|classes|rooms?|tables?|services?|consultations?)\\s+(?:can\\s+be\\s+)?booked\\b"],
+          "reason": "The booking system is requested without identifying what users can book.",
+          "question": "What can clients book, and are there different service types, durations, or capacities?",
+          "priority": [3, 2, 2]
+        },
+        {
+          "id": "availability_owner",
+          "label": "Availability management",
+          "category": "Booking availability",
+          "when": ["\\b(?:booking|appointment|reservation|scheduling)\\s+(?:system|platform|website|feature|online)\\b", "\\bonline\\s+(?:booking|appointments?|reservations?)\\b"],
+          "satisfied_by": ["\\b(?:availability|calendar|schedule)\\s+(?:is\\s+)?(?:managed|maintained|updated|controlled)\\s+by\\b", "\\b(?:manage|update|control)\\s+(?:the\\s+)?(?:availability|calendar|schedule)\\b"],
+          "reason": "The request does not say who controls available time slots.",
+          "question": "Who will manage availability and update the calendar when times change?",
+          "priority": [3, 2, 2]
+        },
+        {
+          "id": "cancellation_policy",
+          "label": "Cancellation and rescheduling policy",
+          "category": "Booking workflow",
+          "when": ["\\b(?:booking|appointment|reservation)\\s+(?:system|platform|website|feature|online)\\b", "\\bonline\\s+(?:booking|appointments?|reservations?)\\b"],
+          "satisfied_by": ["\\b(?:cancel(?:lation)?|reschedul\\w*|no[- ]show)\\s+(?:policy|window|fee|rules?)\\b", "\\b(?:cancel|reschedule)\\s+(?:an?\\s+)?(?:appointment|booking|reservation)\\b"],
+          "reason": "Cancellation and rescheduling rules are not described.",
+          "question": "What cancellation or rescheduling rules should clients follow, including any notice period or fee?",
+          "priority": [2, 2, 2]
+        }
+      ],
+      "extractions": [
+        {
+          "id": "reminders",
+          "label": "Booking reminders",
+          "category": "Booking workflow",
+          "patterns": ["\\b(?:email|sms|text|push)\\s+(?:booking\\s+)?reminders?\\b"],
+          "brief_field": "reminders"
+        },
+        {
+          "id": "calendar_integration",
+          "label": "Calendar integration",
+          "category": "Booking availability",
+          "patterns": ["\\b(?:google\\s+calendar|outlook\\s+calendar|calendar\\s+sync|calendar\\s+integration)\\b"],
+          "brief_field": "calendar_integration"
+        }
+      ],
+      "ambiguities": [
+        {
+          "id": "flexible_availability",
+          "pattern": "\\b(?:flexible|easy|simple)\\s+(?:booking|scheduling|availability)\\b",
+          "text": "Booking availability behavior is unclear",
+          "reason": "The wording does not specify booking windows, capacity, or how conflicts are prevented.",
+          "question": "What booking window, capacity, and conflict-prevention rules should apply?",
+          "priority": [2, 2, 2]
+        }
+      ],
+      "contradiction_rules": [],
+      "question_templates": {
+        "bookable_item": "What can clients book, and are there different service types, durations, or capacities?",
+        "availability_owner": "Who will manage availability and update the calendar when times change?",
+        "cancellation_policy": "What cancellation or rescheduling rules should clients follow, including any notice period or fee?"
+      },
+      "deliverables": ["Booking flow", "Availability calendar", "Confirmation and reminder messages"],
+      "risks": [
+        {
+          "id": "double_booking",
+          "when": ["\\b(?:multiple\\s+staff|multiple\\s+providers|shared\\s+calendar|team\\s+calendar)\\b"],
+          "text": "Suggested: define how simultaneous bookings and shared availability are prevented",
+          "reason": "Shared schedules can create double-booking risk if availability ownership is unclear."
+        }
+      ],
+      "dependencies": ["Service definitions before slot setup", "Availability ownership before calendar integration", "Cancellation policy before confirmation messages"],
+      "best_practices": [
+        {
+          "id": "timezone_display",
+          "when": ["\\b(?:online\\s+booking|booking\\s+system|appointment\\s+system)\\b"],
+          "text": "Suggested: specify the displayed time zone for bookings",
+          "reason": "Explicit time-zone handling can prevent scheduling confusion for remote users."
+        }
+      ],
+      "priority_rules": {
+        "bookable_item": [3, 2, 2],
+        "availability_owner": [3, 2, 2],
+        "cancellation_policy": [2, 2, 2]
+      },
+      "brief_fields": [
+        { "id": "bookable_item", "label": "Bookable services or resources" },
+        { "id": "availability_owner", "label": "Availability management" },
+        { "id": "cancellation_policy", "label": "Cancellation and rescheduling" },
+        { "id": "reminders", "label": "Booking reminders" },
+        { "id": "calendar_integration", "label": "Calendar integration" }
+      ]
+    },
+    {
+      "id": "general",
+      "name": "General project",
+      "deliverable_label": null,
+      "synonyms": ["general project", "other project", "project work"],
+      "detection": {
+        "strong": [],
+        "deliverables": [],
+        "objectives": [],
+        "terminology": []
+      },
+      "categories": ["Deliverable", "Scope", "Responsibility", "Timeline", "Budget", "Success criteria"],
+      "essential_information": ["Intended outcome", "Deliverables and scope", "Owners and dependencies", "Timeline and budget", "Acceptance criteria"],
+      "conditional_requirements": [],
+      "extractions": [],
+      "ambiguities": [],
+      "contradiction_rules": [],
+      "question_templates": {},
+      "deliverables": [],
+      "risks": [],
+      "dependencies": [],
+      "best_practices": [],
+      "priority_rules": {},
+      "brief_fields": []
+    }
+  ]
+}

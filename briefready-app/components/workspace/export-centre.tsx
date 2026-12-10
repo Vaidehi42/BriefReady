@@ -188,6 +188,12 @@ export function ExportCentre({
                   Project Overview
                 </h3>
                 <p className="text-sm text-[#18212F]">{projectMeta.description}</p>
+                <p className="text-xs text-[#475569]">
+                  Industry: {analysis.primary_industry_name || 'General project'}
+                  {analysis.secondary_industry_names?.length
+                    ? ` · Also relevant: ${analysis.secondary_industry_names.join(', ')}`
+                    : ''}
+                </p>
                 {analysis.brief?.summary && <p className="text-xs text-[#475569]">{analysis.brief.summary}</p>}
               </section>
             )}

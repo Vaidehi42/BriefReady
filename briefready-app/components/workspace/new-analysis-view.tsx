@@ -1,7 +1,7 @@
 'use client'
 
 import { Cpu, Loader2, RotateCcw, Sparkles } from 'lucide-react'
-import type { AnalysisMode } from '@/lib/api'
+import type { AnalysisMode, IndustryId } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 export function NewAnalysisView({
@@ -11,6 +11,9 @@ export function NewAnalysisView({
   onDraftTextChange,
   mode,
   onModeChange,
+  industryOverride,
+  onIndustryOverrideChange,
+  industryOptions,
   examples,
   analyzing,
   error,
@@ -23,6 +26,9 @@ export function NewAnalysisView({
   onDraftTextChange: (text: string) => void
   mode: AnalysisMode
   onModeChange: (mode: AnalysisMode) => void
+  industryOverride: IndustryId | 'auto'
+  onIndustryOverrideChange: (industry: IndustryId | 'auto') => void
+  industryOptions: Array<{ id: IndustryId; name: string }>
   examples: Array<{ label: string; text: string }>
   analyzing: boolean
   error: string | null
@@ -52,6 +58,26 @@ export function NewAnalysisView({
             placeholder="e.g. Harbor & Pine Bakery Website"
             className="h-9 rounded-md border border-border bg-input px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-[#1D4ED8] focus:bg-card focus:outline-none"
           />
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="new-industry" className="text-xs font-medium text-foreground">
+            Industry <span className="text-muted-foreground">(optional)</span>
+          </label>
+          <select
+            id="new-industry"
+            value={industryOverride}
+            onChange={(e) => onIndustryOverrideChange(e.target.value === 'auto' ? 'auto' : e.target.value as IndustryId)}
+            className="h-9 rounded-md border border-border bg-input px-3 text-sm text-foreground focus:border-[#1D4ED8] focus:bg-card focus:outline-none"
+          >
+            <option value="auto">Detect automatically</option>
+            {industryOptions.map((option) => (
+              <option key={option.id} value={option.id}>{option.name}</option>
+            ))}
+          </select>
+          <p className="text-[11px] text-muted-foreground">
+            Automatic detection is recommended. A manual selection guides this analysis without changing the source request.
+          </p>
         </div>
 
         <div className="flex flex-col gap-1.5">

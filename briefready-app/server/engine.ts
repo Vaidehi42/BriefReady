@@ -3,12 +3,22 @@
 // The same engine files also run in the browser for Offline Analysis, so both
 // modes share one Evidence Gate, one scoring table and one brief builder.
 
-import type { AiCandidates, AnalyzeResponse } from '@/lib/api'
+import type { AiCandidates, AnalyzeResponse, IndustryId } from '@/lib/api'
 
 interface Engine {
+  industry: {
+    detect: (text: string, override?: string) => {
+      primary_industry: IndustryId
+      secondary_industries: IndustryId[]
+      detection_method: 'automatic' | 'manual'
+      knowledge_pack_version: string
+    }
+    isIndustryId: (id: string) => id is IndustryId
+    promptContext: (text: string, override?: string) => unknown
+  }
   pipeline: {
-    analyze: (text: string, opts?: { today?: string }) => AnalyzeResponse
-    analyzeWithCandidates: (text: string, ai: AiCandidates, opts?: { today?: string }) => AnalyzeResponse
+    analyze: (text: string, opts?: { today?: string; industryOverride?: IndustryId }) => AnalyzeResponse
+    analyzeWithCandidates: (text: string, ai: AiCandidates, opts?: { today?: string; industryOverride?: IndustryId }) => AnalyzeResponse
     MAX_INPUT_CHARS: number
   }
 }
@@ -21,6 +31,7 @@ export function getEngine(): Engine {
     require('../lib/engine/util.js')
     require('../lib/engine/dates.js')
     require('../lib/engine/vocab.js')
+    require('../lib/engine/industry.js')
     require('../lib/engine/extractor.js')
     require('../lib/engine/checks.js')
     require('../lib/engine/gate.js')
