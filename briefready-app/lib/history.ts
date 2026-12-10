@@ -36,6 +36,36 @@ export function loadHistory(): SavedReview[] {
   }
 }
 
+export function readLocalReviewsForMigration(): SavedReview[] {
+  if (typeof window === 'undefined') return []
+  const raw = window.localStorage.getItem(STORAGE_KEY)
+  if (!raw) return []
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    throw new Error('Saved local review history is not valid JSON. The original browser data was left untouched.')
+  }
+  if (!Array.isArray(parsed)) {
+    throw new Error('Saved local review history has an unexpected format. The original browser data was left untouched.')
+  }
+
+  return parsed.filter((item): item is SavedReview => {
+    return (
+      typeof item === 'object' &&
+      item !== null &&
+      typeof item.id === 'string' &&
+      typeof item.title === 'string' &&
+      typeof item.analysis === 'object' &&
+      item.analysis !== null &&
+      typeof item.analysis.original_text === 'string' &&
+      Array.isArray(item.analysis.items) &&
+      Array.isArray(item.analysis.questions)
+    )
+  })
+}
+
 export function saveReview(review: SavedReview): SavedReview[] {
   if (typeof window === 'undefined') return []
   const existing = loadHistory().filter((r) => r.id !== review.id)
@@ -68,7 +98,13 @@ export function clearHistory(): void {
   }
 }
 
-export type ActivityEventType = 'analysis' | 'clarification' | 'brief_edit' | 'deliverables' | 'metadata'
+export type ActivityEventType =
+  | 'analysis'
+  | 'clarification'
+  | 'brief_edit'
+  | 'deliverables'
+  | 'metadata'
+  | 'scope_change'
 
 export interface ProjectActivityEvent {
   id: string

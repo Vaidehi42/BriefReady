@@ -1,9 +1,16 @@
 import type { AnalyzeResponse } from './api'
 import type { ClarificationLogEntry, DeliverableEntry } from './export'
 import type { Project } from './models'
-import { deriveProjectMetadata } from './project-meta'
+import { createStableProjectId, deriveProjectMetadata } from './project-meta'
 
 let projectsStore: Project[] = []
+
+export function replaceProjects(ownerId: string, projects: Project[]): void {
+  projectsStore = [
+    ...projectsStore.filter((project) => project.ownerId !== ownerId),
+    ...projects.filter((project) => project.ownerId === ownerId),
+  ]
+}
 
 export function listProjects(ownerId: string, includeArchived = false): Project[] {
   return projectsStore.filter(
@@ -22,8 +29,13 @@ export function createProjectFromAnalysis(params: {
   readinessLabel: string
   deliverables: DeliverableEntry[]
   clarificationLog?: ClarificationLogEntry[]
+  originalBrief?: Project['originalBrief']
+  selectedQuestionIds?: Record<string, boolean>
+  inReviewHistory?: boolean
+  legacyId?: string | null
 }): Project {
   const meta = deriveProjectMetadata(params.analysis, {
+    id: createStableProjectId(),
     overrideName: params.overrideName,
     readinessLabel: params.readinessLabel,
   })
@@ -38,10 +50,15 @@ export function createProjectFromAnalysis(params: {
     updatedAt: meta.updatedAt,
     archivedAt: null,
     analysisVersion: 1,
+    projectVersion: 1,
     originalRequest: params.analysis.original_text,
     analysisResult: params.analysis,
+    originalBrief: params.originalBrief ?? params.analysis.brief,
+    selectedQuestionIds: params.selectedQuestionIds ?? {},
     deliverables: params.deliverables,
     clarificationLog: params.clarificationLog ?? [],
+    inReviewHistory: params.inReviewHistory ?? true,
+    legacyId: params.legacyId ?? null,
   }
   projectsStore = [project, ...projectsStore]
   return project
@@ -70,10 +87,15 @@ export function upsertSampleProject(params: {
     updatedAt: meta.updatedAt,
     archivedAt: null,
     analysisVersion: 1,
+    projectVersion: 1,
     originalRequest: params.analysis.original_text,
     analysisResult: params.analysis,
+    originalBrief: params.analysis.brief,
+    selectedQuestionIds: Object.fromEntries(params.analysis.questions.map((question) => [question.id, true])),
     deliverables: params.deliverables,
     clarificationLog: [],
+    inReviewHistory: false,
+    legacyId: null,
   }
   projectsStore = [project, ...projectsStore]
   return project

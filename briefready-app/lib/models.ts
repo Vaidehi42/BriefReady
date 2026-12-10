@@ -1,4 +1,4 @@
-import type { AnalysisMode, AnalyzeResponse } from './api'
+import type { AnalysisMode, AnalyzeResponse, Brief } from './api'
 import type { ClarificationLogEntry, DeliverableEntry } from './export'
 
 export interface User {
@@ -38,8 +38,13 @@ export interface Project {
   updatedAt: string
   archivedAt: string | null
   analysisVersion: number
+  projectVersion: number
   originalRequest: string
   analysisResult: AnalyzeResponse
+  originalBrief: Brief | null
+  selectedQuestionIds: Record<string, boolean>
   deliverables: DeliverableEntry[]
   clarificationLog: ClarificationLogEntry[]
+  inReviewHistory: boolean
+  legacyId?: string | null
 }

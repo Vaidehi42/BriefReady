@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { Logo } from '@/components/brand/logo'
-import { signInDemo } from '@/lib/auth-service'
+import { signUpWithPassword } from '@/lib/auth-service'
+import { isSupabaseConfigured } from '@/lib/supabase/client'
 
 export default function RegisterPage() {
   const router = useRouter()
@@ -14,14 +15,32 @@ export default function RegisterPage() {
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    setNotice(null)
     if (password !== confirm) {
       setNotice('Passwords do not match.')
       return
     }
-    setNotice('Account registration is not connected to a backend database yet. Use "Explore Demo Workspace" below.')
+    if (!isSupabaseConfigured()) {
+      setNotice('Supabase is not configured. Add the public project URL and publishable key to briefready-app/.env.local.')
+      return
+    }
+    setSubmitting(true)
+    try {
+      const signedIn = await signUpWithPassword(name.trim(), email.trim(), password)
+      if (signedIn) {
+        router.push('/workspace')
+      } else {
+        setNotice('Check your email to confirm your account, then sign in.')
+      }
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Account creation failed. Please try again.')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -45,7 +64,7 @@ export default function RegisterPage() {
 
           <div>
             <h2 className="text-2xl font-semibold tracking-tight text-[#0B1F3A]">Create your account</h2>
-            <p className="mt-1 text-xs text-[#64748B]">Demo prototype — no credentials are stored.</p>
+            <p className="mt-1 text-xs text-[#64748B]">Create an account to save your projects securely.</p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-3.5">
@@ -54,6 +73,7 @@ export default function RegisterPage() {
               <input
                 id="reg-name"
                 type="text"
+                required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Alex Morgan"
@@ -65,6 +85,7 @@ export default function RegisterPage() {
               <input
                 id="reg-email"
                 type="email"
+                required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@studio.com"
@@ -76,6 +97,8 @@ export default function RegisterPage() {
               <input
                 id="reg-pass"
                 type="password"
+                required
+                minLength={8}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
@@ -87,6 +110,7 @@ export default function RegisterPage() {
               <input
                 id="reg-confirm"
                 type="password"
+                required
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
                 placeholder="••••••••"
@@ -95,24 +119,24 @@ export default function RegisterPage() {
             </div>
 
             {notice && (
-              <p role="status" className="rounded-md border border-[#A15C00]/30 bg-[#A15C00]/10 p-2.5 text-xs text-[#A15C00]">
+              <p role="alert" className="rounded-md border border-[#A15C00]/30 bg-[#A15C00]/10 p-2.5 text-xs text-[#A15C00]">
                 {notice}
               </p>
             )}
 
             <button
               type="submit"
+              disabled={submitting}
               className="h-9 w-full rounded-md border border-[#E2E8F0] bg-[#F8FAFC] text-xs font-medium text-[#0F172A] hover:bg-[#E2E8F0]/50"
             >
-              Create account
+              {submitting ? 'Creating account…' : 'Create account'}
             </button>
           </form>
 
           <button
             type="button"
             onClick={() => {
-              signInDemo()
-              router.push('/workspace')
+              router.push('/workspace?demo=1')
             }}
             className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-[#1D4ED8] text-xs font-medium text-white hover:bg-[#1E40AF]"
           >
