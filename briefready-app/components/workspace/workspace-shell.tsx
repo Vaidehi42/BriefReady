@@ -1182,7 +1182,20 @@ export function WorkspaceShell() {
     void refreshCollaborationSummary()
   }, [refreshCollaborationSummary])
 
-  const readiness = analysis ? getReadiness(analysis, resolvedContradictions, answeredQuestionIds) : null
+  const effectiveAnsweredQuestionIds = useMemo(() => {
+    const map: Record<string, boolean> = { ...answeredQuestionIds }
+    for (const q of analysis?.questions ?? []) {
+      if (
+        clarificationLog.some((l) => l.id.startsWith(`${q.id}-`) || l.question === q.question) ||
+        collabResponses.some((r) => r.questionId === q.id && r.status === 'accepted')
+      ) {
+        map[q.id] = true
+      }
+    }
+    return map
+  }, [answeredQuestionIds, analysis?.questions, clarificationLog, collabResponses])
+
+  const readiness = analysis ? getReadiness(analysis, resolvedContradictions, effectiveAnsweredQuestionIds) : null
 
   // Keep the sidebar card and My Projects list in step with the live readiness.
   useEffect(() => {
