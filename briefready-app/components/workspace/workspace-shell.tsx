@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   ArrowLeft,
+  ChevronDown,
   CheckCircle2,
   ChevronUp,
   ClipboardCheck,
@@ -111,6 +112,13 @@ import { ProjectHistory } from './project-history'
 import { Questions } from './questions'
 import { RequirementReview } from './requirement-review'
 import { ScopeChanges } from './scope-changes'
+import { ShareWithClientModal } from './share-with-client-modal'
+import { ClientCollaboration } from './client-collaboration'
+import {
+  loadProjectCollaborationBundle,
+  type ClientClarificationResponse,
+  type PublishedBrief,
+} from '@/lib/supabase/client-portal-repository'
 import { StructuredBrief } from './structured-brief'
 import { VerificationGate } from './verification-gate'
 
@@ -126,6 +134,7 @@ export type WorkflowTab =
   | 'deliverables'
   | 'readiness'
   | 'scope-changes'
+  | 'client-collaboration'
   | 'communication'
   | 'exports'
   | 'history'
@@ -236,6 +245,10 @@ const TAB_META: Record<WorkflowTab, { title: string; subtitle: string }> = {
   'scope-changes': {
     title: 'Review changes to the agreed scope',
     subtitle: 'Compare your reviewed baseline brief against a subsequent client request.',
+  },
+  'client-collaboration': {
+    title: 'Client collaboration',
+    subtitle: 'Review client clarification answers, requirement feedback, scope requests, and brief approvals.',
   },
   communication: {
     title: 'Client Communication Studio',
@@ -353,6 +366,14 @@ export function WorkspaceShell() {
   const [importingLocalData, setImportingLocalData] = useState(false)
   const [migrationNotice, setMigrationNotice] = useState<string | null>(null)
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
+  const [shareModalOpen, setShareModalOpen] = useState(false)
+  const [clientPendingCount, setClientPendingCount] = useState(0)
+  const [collabExpanded, setCollabExpanded] = useState(false)
+  const [focusedQuestionId, setFocusedQuestionId] = useState<string | null>(null)
+  const [focusedResponseId, setFocusedResponseId] = useState<string | null>(null)
+  const [collabResponses, setCollabResponses] = useState<ClientClarificationResponse[]>([])
+  const [collabBriefs, setCollabBriefs] = useState<PublishedBrief[]>([])
+  const [manualExpandedIds, setManualExpandedIds] = useState<Record<string, boolean>>({})
   const [tab, setTab] = useState<WorkflowTab>('projects')
   const [darkMode, setDarkMode] = useState(false)
   const [mode, setMode] = useState<AnalysisMode>('deterministic')
@@ -1067,7 +1088,6 @@ export function WorkspaceShell() {
     { id: 'requirements', label: 'Requirement Review', icon: ClipboardCheck, count: unresolvedCount || undefined, group: 'Workspace' },
     { id: 'evidence', label: 'Evidence Explorer', icon: Columns2, group: 'Workspace' },
     { id: 'verification', label: 'Verification Gate', icon: ShieldCheck, group: 'Workspace' },
-    { id: 'questions', label: 'Clarification Questions', icon: MessageSquareText, count: analysis?.questions.length || undefined, group: 'Workspace' },
     { id: 'brief', label: 'Project Brief', icon: FileText, group: 'Workspace' },
     { id: 'deliverables', label: 'Deliverables Checklist', icon: ListChecks, count: deliverables.length || undefined, group: 'Workspace' },
     { id: 'readiness', label: 'Project Readiness', icon: ShieldAlert, group: 'Project Intelligence' },
@@ -1076,6 +1096,37 @@ export function WorkspaceShell() {
     { id: 'exports', label: 'Reports & Exports', icon: Download, group: 'Output' },
     { id: 'history', label: 'Activity & History', icon: History, group: 'Output' },
   ]
+
+  useEffect(() => {
+    if (tab === 'questions' || tab === 'client-collaboration') {
+      setCollabExpanded(true)
+    }
+  }, [tab])
+
+  const refreshCollaborationSummary = useCallback(async () => {
+    if (session.isDemo || !projectMeta?.id) {
+      setCollabResponses([])
+      setCollabBriefs([])
+      setClientPendingCount(0)
+      return
+    }
+    try {
+      const bundle = await loadProjectCollaborationBundle(projectMeta.id)
+      setCollabResponses(bundle.responses)
+      setCollabBriefs(bundle.briefs)
+      const pending =
+        bundle.responses.filter((r) => r.status === 'awaiting_review').length +
+        bundle.feedback.filter((f) => f.freelancerStatus === 'pending').length +
+        bundle.changeRequests.filter((c) => c.status === 'Submitted' || c.status === 'Under review').length
+      setClientPendingCount(pending)
+    } catch {
+      // keep existing state on transient error
+    }
+  }, [session.isDemo, projectMeta?.id])
+
+  useEffect(() => {
+    void refreshCollaborationSummary()
+  }, [refreshCollaborationSummary])
 
   const readiness = analysis ? getReadiness(analysis, resolvedContradictions, answeredQuestionIds) : null
 
@@ -1181,6 +1232,91 @@ export function WorkspaceShell() {
                   )
                 })}
             </ul>
+            {group === 'Workspace' && (
+              <div className="mt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (collapsed) {
+                      selectTab('questions')
+                    } else {
+                      setCollabExpanded((e) => !e)
+                    }
+                  }}
+                  title={collapsed ? 'Clarifications & Collaboration' : undefined}
+                  className={cn(
+                    'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] transition-colors',
+                    collapsed && 'justify-center px-0',
+                    tab === 'questions' || tab === 'client-collaboration'
+                      ? 'bg-white/12 font-medium text-white'
+                      : 'text-white/75 hover:bg-white/8 hover:text-white',
+                  )}
+                >
+                  <MessageSquareText className="size-4 shrink-0" aria-hidden="true" />
+                  {!collapsed && (
+                    <>
+                      <span className="truncate">Clarifications &amp; Collab</span>
+                      {!collabExpanded && clientPendingCount > 0 && (
+                        <span className="ml-auto rounded-full bg-[#1D4ED8] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white">
+                          {clientPendingCount}
+                        </span>
+                      )}
+                      <ChevronDown
+                        className={cn(
+                          'size-3.5 shrink-0 text-white/55 transition-transform',
+                          (!collabExpanded && clientPendingCount > 0) ? 'ml-1' : 'ml-auto',
+                          !collabExpanded && '-rotate-90',
+                        )}
+                        aria-hidden="true"
+                      />
+                    </>
+                  )}
+                </button>
+
+                {collabExpanded && !collapsed && (
+                  <ul className="mt-1 space-y-0.5 border-l border-white/15 pl-3 ml-3">
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => selectTab('questions')}
+                        className={cn(
+                          'flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-[12px] transition-colors',
+                          tab === 'questions'
+                            ? 'bg-white/15 font-medium text-white'
+                            : 'text-white/70 hover:bg-white/8 hover:text-white',
+                        )}
+                      >
+                        <span className="truncate">Clarification Questions</span>
+                        {(analysis?.questions.length ?? 0) > 0 && (
+                          <span className="ml-auto font-mono text-[11px] tabular-nums text-white/55">
+                            {analysis?.questions.length}
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => selectTab('client-collaboration')}
+                        className={cn(
+                          'flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-[12px] transition-colors',
+                          tab === 'client-collaboration'
+                            ? 'bg-white/15 font-medium text-white'
+                            : 'text-white/70 hover:bg-white/8 hover:text-white',
+                        )}
+                      >
+                        <span className="truncate">Client Collaboration</span>
+                        {clientPendingCount > 0 && (
+                          <span className="ml-auto rounded-full bg-[#1D4ED8] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white">
+                            {clientPendingCount}
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  </ul>
+                )}
+              </div>
+            )}
           </div>
         ))}
       </nav>
@@ -1507,6 +1643,15 @@ export function WorkspaceShell() {
             >
               {darkMode ? <Sun className="size-3.5" aria-hidden="true" /> : <Moon className="size-3.5" aria-hidden="true" />}
             </button>
+            {analysis && (
+              <button
+                type="button"
+                onClick={() => setShareModalOpen(true)}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#1D4ED8] px-3 text-xs font-semibold text-white transition hover:bg-[#1E40AF]"
+              >
+                Share with Client
+              </button>
+            )}
             <Link
               href="/"
               className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground hover:bg-accent"
@@ -1744,6 +1889,13 @@ export function WorkspaceShell() {
                       setClarificationLog((prev) => [entry, ...prev])
                       setAnsweredQuestionIds((prev) => ({ ...prev, [questionId]: true }))
                     }}
+                    clientResponses={collabResponses}
+                    publishedBriefs={collabBriefs}
+                    focusedQuestionId={focusedQuestionId}
+                    onReviewInCollaboration={(responseId) => {
+                      setFocusedResponseId(responseId)
+                      selectTab('client-collaboration')
+                    }}
                   />
                 )}
 
@@ -1774,7 +1926,42 @@ export function WorkspaceShell() {
                   </section>
                 )}
 
-                {tab === 'scope-changes' && <ScopeChanges baseline={analysis} />}
+                {tab === 'client-collaboration' && (
+                  <ClientCollaboration
+                    projectId={projectMeta?.id ?? null}
+                    projectName={projectMeta?.name ?? 'Active Project'}
+                    isDemo={Boolean(session.isDemo)}
+                    focusedResponseId={focusedResponseId}
+                    onNavigateToQuestions={(questionId) => {
+                      setFocusedQuestionId(questionId ?? null)
+                      selectTab('questions')
+                    }}
+                    onPendingCountChange={setClientPendingCount}
+                    onAnalyzeScopeChange={(requestText) => {
+                      const key = `briefready:scope-changes:${projectMeta?.id ?? 'demo'}`
+                      try {
+                        window.localStorage.setItem(
+                          key,
+                          JSON.stringify({ updateText: requestText, updateMode: 'incremental', result: null }),
+                        )
+                      } catch {
+                        // ignore
+                      }
+                      setTab('scope-changes')
+                    }}
+                  />
+                )}
+                {tab === 'scope-changes' && (
+                  <ScopeChanges
+                    baseline={analysis}
+                    projectId={projectMeta?.id ?? null}
+                    projectName={projectMeta?.name ?? 'Active Project'}
+                    baselineVersion={`v${projectMeta?.version ?? 1}`}
+                    lastSavedAt={projectMeta?.updatedAt ?? 'Unsaved session'}
+                    ownerId={session.user.id}
+                    isDemo={session.isDemo}
+                  />
+                )}
 
                 {tab === 'communication' && projectMeta && (
                   <CommunicationStudio
@@ -2165,6 +2352,20 @@ export function WorkspaceShell() {
           selectTab('requirements')
         }}
       />
+      {analysis && (
+        <ShareWithClientModal
+          open={shareModalOpen}
+          onClose={() => setShareModalOpen(false)}
+          projectId={projectMeta?.id ?? null}
+          ownerId={session.user.id}
+          projectName={projectMeta?.name ?? 'Active Project'}
+          projectDescription={projectMeta?.description ?? ''}
+          versionNumber={projectMeta?.version ?? 1}
+          analysis={analysis}
+          deliverables={deliverables.map((d, idx) => ({ id: String(idx), title: String((d as any).text ?? (d as any).label ?? (d as any).title ?? '') }))}
+          isDemo={Boolean(session.isDemo)}
+        />
+      )}
     </div>
   )
 }

@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Check, Copy, MessageSquarePlus, MessageSquareText, Plus } from 'lucide-react'
 import type { ClarificationQuestion } from '@/lib/api'
 import type { ClarificationLogEntry } from '@/lib/export'
+import type { ClientClarificationResponse, PublishedBrief } from '@/lib/supabase/client-portal-repository'
 import { cn } from '@/lib/utils'
 import { ToolbarButton } from './panel'
 
@@ -48,6 +49,10 @@ export function Questions({
   onAddQuestion,
   clarificationLog,
   onRecordClarification,
+  clientResponses = [],
+  publishedBriefs = [],
+  focusedQuestionId = null,
+  onReviewInCollaboration,
 }: {
   questions: ClarificationQuestion[]
   selectedIds: Record<string, boolean>
@@ -56,6 +61,10 @@ export function Questions({
   onAddQuestion: (text: string) => void
   clarificationLog: ClarificationLogEntry[]
   onRecordClarification: (entry: ClarificationLogEntry, questionId: string) => void
+  clientResponses?: ClientClarificationResponse[]
+  publishedBriefs?: PublishedBrief[]
+  focusedQuestionId?: string | null
+  onReviewInCollaboration?: (responseId: string) => void
 }) {
   const [wordingMode, setWordingMode] = useState<QuestionWordingMode>('technical')
   const [priorityFilter, setPriorityFilter] = useState<'all' | PriorityBucket>('all')
@@ -250,6 +259,40 @@ export function Questions({
                                     {q.linked_item_id}
                                   </span>
                                 )}
+                                {(() => {
+                                  const portalResp = clientResponses.find((r) => r.questionId === q.id)
+                                  const isShared = publishedBriefs.some((b) =>
+                                    b.sharedQuestions.some((sq) => sq.id === q.id),
+                                  )
+                                  const hasManual = clarificationLog.some((l) => l.question === q.question)
+                                  const lifecycle = portalResp
+                                    ? portalResp.status === 'accepted'
+                                      ? 'Resolved'
+                                      : portalResp.status === 'needs_clarification'
+                                        ? 'Needs further clarification'
+                                        : 'Answered — pending review'
+                                    : hasManual
+                                      ? 'Resolved'
+                                      : isShared
+                                        ? 'Awaiting client response'
+                                        : 'Not shared'
+                                  return (
+                                    <span
+                                      className={cn(
+                                        'rounded-full px-2 py-0.5 text-[10px] font-medium',
+                                        lifecycle === 'Resolved'
+                                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                          : lifecycle === 'Answered — pending review'
+                                            ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
+                                            : lifecycle === 'Needs further clarification'
+                                              ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                              : 'bg-muted text-muted-foreground',
+                                      )}
+                                    >
+                                      {lifecycle}
+                                    </span>
+                                  )
+                                })()}
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -259,9 +302,39 @@ export function Questions({
                                   className="inline-flex items-center gap-1 text-primary hover:underline"
                                 >
                                   <MessageSquarePlus className="size-3" aria-hidden="true" />
-                                  {isReplying ? 'Cancel reply' : 'Log client reply'}
+                                  {isReplying
+                                    ? 'Cancel'
+                                    : clientResponses.some((r) => r.questionId === q.id)
+                                      ? 'Add supplementary information'
+                                      : 'Log client reply'}
                                 </button>
                               </div>
+                              {(() => {
+                                const portalResp = clientResponses.find((r) => r.questionId === q.id)
+                                if (!portalResp) return null
+                                return (
+                                  <div
+                                    className={cn(
+                                      'mt-2 rounded-lg border bg-background/70 p-2.5 text-xs',
+                                      focusedQuestionId === q.id ? 'border-primary ring-1 ring-primary/30' : 'border-border',
+                                    )}
+                                  >
+                                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                                      <span>Source: Client Portal · {new Date(portalResp.createdAt).toLocaleString()}</span>
+                                      {onReviewInCollaboration && (
+                                        <button
+                                          type="button"
+                                          onClick={() => onReviewInCollaboration(portalResp.id)}
+                                          className="font-medium text-primary hover:underline"
+                                        >
+                                          Review in Client Collaboration →
+                                        </button>
+                                      )}
+                                    </div>
+                                    <p className="mt-1 text-foreground">{portalResp.answerText}</p>
+                                  </div>
+                                )
+                              })()}
                             </div>
                             <button
                               type="button"

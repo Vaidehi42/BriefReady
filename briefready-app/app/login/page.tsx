@@ -35,7 +35,8 @@ export default function LoginPage() {
     setSubmitting(true)
     try {
       await signInWithPassword(email.trim(), password)
-      router.push('/projects')
+      const nextParam = new URLSearchParams(window.location.search).get('next')
+      router.push(nextParam && nextParam.startsWith('/') ? nextParam : '/projects')
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Sign-in failed. Please try again.')
     } finally {

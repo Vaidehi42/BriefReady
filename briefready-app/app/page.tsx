@@ -4,6 +4,7 @@ import { ProductIntroduction } from '@/components/landing/product-introduction'
 import { VerificationGate } from '@/components/landing/verification-gate'
 import { Classifications } from '@/components/landing/classifications'
 import { BeforeAfter } from '@/components/landing/before-after'
+import { ResearchValidation } from '@/components/landing/research-validation'
 import { HowItWorks } from '@/components/landing/how-it-works'
 import { Features } from '@/components/landing/features'
 import { SiteFooter, WorkspaceCta } from '@/components/landing/workspace-cta'
@@ -17,6 +18,7 @@ export default function HomePage() {
         <Hero />
         <ProductIntroduction />
         <BeforeAfter />
+        <ResearchValidation />
         <div id="labels"><Classifications /></div>
         <VerificationGate />
         <HowItWorks />

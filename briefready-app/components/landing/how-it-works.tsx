@@ -25,9 +25,9 @@ export function HowItWorks() {
         <SectionHeading eyebrow="How It Works" title="Six steps from inbox to a brief you can build from." />
 
         <div ref={ref} className="relative">
-          <div className="absolute left-4 top-0 h-full w-px bg-border lg:left-0 lg:top-4 lg:h-px lg:w-full" aria-hidden="true">
-            <motion.div style={{ height: progress }} className="w-px bg-primary lg:hidden" />
-            <motion.div style={{ width: progress }} className="hidden h-px bg-primary lg:block" />
+          <div className="absolute left-4 top-0 h-full w-[2px] bg-white/25 lg:left-0 lg:top-4 lg:h-[2px] lg:w-full" aria-hidden="true">
+            <motion.div style={{ height: progress }} className="w-[2px] bg-[#60A5FA] lg:hidden" />
+            <motion.div style={{ width: progress }} className="hidden h-[2px] bg-[#60A5FA] lg:block" />
           </div>
 
           <ol className="grid gap-10 lg:grid-cols-6 lg:gap-6">

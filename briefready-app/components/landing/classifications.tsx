@@ -20,7 +20,7 @@ export function Classifications() {
   const examples = SAMPLE_REQUIREMENTS.filter((r) => r.status === active).slice(0, 3)
 
   return (
-    <section id="classifications" className="border-t border-border py-24 md:py-32">
+    <section id="classifications" className="border-t border-border py-14 md:py-16">
       <div className="mx-auto flex max-w-7xl flex-col gap-14 px-5 md:px-8">
         <SectionHeading
           eyebrow="Four classifications"
@@ -44,13 +44,13 @@ export function Classifications() {
                   onClick={() => setActive(s)}
                   onMouseEnter={() => setActive(s)}
                   className={cn(
-                    'relative flex items-baseline justify-between gap-6 border-b border-border py-6 text-left transition-colors',
+                    'relative flex items-baseline justify-between gap-6 border-b border-border py-3.5 text-left transition-colors',
                     isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
                   )}
                 >
                   <span className="flex items-center gap-4">
                     <span aria-hidden="true" className={cn('size-2.5 rounded-full', m.dot)} />
-                    <span className="font-heading text-3xl font-medium tracking-tight md:text-4xl">{m.label}</span>
+                    <span className="font-heading text-xl font-medium tracking-tight md:text-2xl">{m.label}</span>
                   </span>
                   <span className="font-mono text-xs">{count} in sample</span>
                   {isActive && (
@@ -80,7 +80,7 @@ export function Classifications() {
               >
                 <div className="flex flex-col gap-3">
                   <p className={cn('font-mono text-xs uppercase tracking-widest', meta.text)}>Definition</p>
-                  <p className="text-pretty font-heading text-2xl leading-snug">{meta.summary}</p>
+                  <p className="text-pretty font-heading text-lg leading-snug">{meta.summary}</p>
                 </div>
                 <div className="flex flex-col gap-3">
                   <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">What happens next</p>

@@ -3,7 +3,8 @@
 import Link from 'next/link'
 import { motion, useInView, useReducedMotion } from 'framer-motion'
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight } from 'lucide-react'
+import { ArrowDown, ArrowRight } from 'lucide-react'
+import { useAuth } from '@/components/auth/auth-provider'
 import { SAMPLE_REQUIREMENTS, SAMPLE_SOURCE } from '@/lib/sample-data'
 import { segmentSource } from '@/lib/highlight'
 
@@ -44,6 +45,7 @@ function Mark({ children, kind, revealed, delayMs }: { children: React.ReactNode
 }
 
 export function ProductIntroduction() {
+  const auth = useAuth()
   const sectionRef = useRef<HTMLElement>(null)
   const inView = useInView(sectionRef, { margin: '-15% 0px -15%' })
   const reduced = useReducedMotion()
@@ -115,14 +117,30 @@ export function ProductIntroduction() {
           <p className="mt-7 max-w-lg text-lg leading-relaxed text-[#C3D2E5]">
             Turn vague client requests into clear, evidence-backed project briefs. Know what&apos;s confirmed, what&apos;s unclear and what you need to ask next.
           </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/workspace" className="group inline-flex min-h-12 items-center gap-2 rounded-md bg-white px-5 text-sm font-semibold text-[#0B1F3A]">
-              Analyse a request <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
+          <div className="mt-8 flex flex-wrap items-center gap-5">
+            <Link
+              href={auth.session ? '/projects' : '/register'}
+              className="group inline-flex min-h-11 items-center gap-2 rounded-md bg-white px-5 text-sm font-semibold text-[#0B1F3A] transition hover:bg-[#EFF6FF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B1F3A]"
+            >
+              Get started <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
             </Link>
-            <a href="#gate" className="inline-flex min-h-12 items-center rounded-md border border-[#93C5FD]/50 px-5 text-sm font-medium text-white">
-              See how it verifies
+            <a
+              href="#before-after"
+              onClick={(e) => {
+                const el = document.getElementById('before-after')
+                if (el) {
+                  e.preventDefault()
+                  el.scrollIntoView({ behavior: 'smooth' })
+                }
+              }}
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-[#C3D2E5] transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded"
+            >
+              Explore how it works <ArrowDown className="size-3.5" aria-hidden="true" />
             </a>
           </div>
+          <p className="mt-4 text-xs text-[#93C5FD]/75">
+            Built for freelancers, independent developers and small teams.
+          </p>
         </motion.div>
 
         <motion.div
