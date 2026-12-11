@@ -172,15 +172,23 @@ function projectVersionToEvent(
       : row.change_type === 'scope_change'
         ? 'Client request changed'
         : row.change_type === 'analysis'
-          ? 'Analysis updated'
-          : 'Project details updated'
-  let description = 'Saved a project version.'
+          ? 'Analysis completed'
+          : 'Project updated'
+  let description = `Saved project snapshot v${row.version ?? 1}.`
   if (row.change_type === 'scope_change') {
     const oldRequest = typeof oldSnapshot.original_request === 'string' ? oldSnapshot.original_request : ''
     const nextRequest = typeof snapshot.original_request === 'string' ? snapshot.original_request : ''
     description = `Original request changed from “${oldRequest.slice(0, 100)}” to “${nextRequest.slice(0, 100)}”.`
   } else if (row.change_type === 'analysis') {
-    description = 'Saved updated requirements, questions, brief, and checklist state.'
+    const modeLabel = snapshot.method === 'ai' ? 'Smart Analysis' : 'Offline Analysis'
+    description = `Completed ${modeLabel} and updated requirements, questions, brief, and checklist.`
+  } else if (row.change_type === 'project_update') {
+    const changes: string[] = []
+    if (snapshot.name && snapshot.name !== oldSnapshot.name) changes.push(`name → "${String(snapshot.name)}"`)
+    if (snapshot.readiness_label && snapshot.readiness_label !== oldSnapshot.readiness_label) changes.push(`readiness → ${String(snapshot.readiness_label)}`)
+    if (JSON.stringify(snapshot.deliverables) !== JSON.stringify(oldSnapshot.deliverables)) changes.push('deliverables')
+    if (JSON.stringify(snapshot.analysis_result) !== JSON.stringify(oldSnapshot.analysis_result)) changes.push('brief/requirements')
+    description = changes.length > 0 ? `Updated ${changes.join(', ')}.` : `Project snapshot v${row.version ?? 1} saved.`
   }
   return {
     id: row.id,
@@ -259,8 +267,8 @@ const TAB_META: Record<WorkflowTab, { title: string; subtitle: string }> = {
     subtitle: 'Download or copy client-facing briefs and internal evidence verification reports.',
   },
   history: {
-    title: 'Review history',
-    subtitle: 'Browser-local autosaved reviews. No data leaves your device in Deterministic mode.',
+    title: 'Activity & History',
+    subtitle: 'Chronological timeline of meaningful project actions, versions, and client collaboration.',
   },
   profile: {
     title: 'My Profile',
@@ -400,6 +408,47 @@ export function WorkspaceShell() {
   const [clarificationLog, setClarificationLog] = useState<ClarificationLogEntry[]>([])
   const [resolvedContradictions, setResolvedContradictions] = useState<Record<string, boolean>>({})
   const [answeredQuestionIds, setAnsweredQuestionIds] = useState<Record<string, boolean>>({})
+  const uiStateKey = `briefready:workspace-flags:${projectMeta?.id ?? 'demo'}`
+  const hydratedUiFlagsKeyRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    hydratedUiFlagsKeyRef.current = null
+    try {
+      const raw = window.localStorage.getItem(uiStateKey)
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          resolvedContradictions?: Record<string, boolean>
+          answeredQuestionIds?: Record<string, boolean>
+          clarificationLog?: ClarificationLogEntry[]
+        }
+        setResolvedContradictions(parsed.resolvedContradictions ?? {})
+        setAnsweredQuestionIds(parsed.answeredQuestionIds ?? {})
+        if (Array.isArray(parsed.clarificationLog)) {
+          setClarificationLog(parsed.clarificationLog)
+        }
+      } else {
+        setResolvedContradictions({})
+        setAnsweredQuestionIds({})
+      }
+    } catch {
+      setResolvedContradictions({})
+      setAnsweredQuestionIds({})
+    } finally {
+      hydratedUiFlagsKeyRef.current = uiStateKey
+    }
+  }, [uiStateKey])
+
+  useEffect(() => {
+    if (hydratedUiFlagsKeyRef.current !== uiStateKey) return
+    try {
+      window.localStorage.setItem(
+        uiStateKey,
+        JSON.stringify({ resolvedContradictions, answeredQuestionIds, clarificationLog }),
+      )
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [uiStateKey, resolvedContradictions, answeredQuestionIds, clarificationLog])
   const [history, setHistory] = useState<SavedReview[]>([])
   const [versionEvents, setVersionEvents] = useState<ProjectActivityEvent[]>([])
   const [reviewId, setReviewId] = useState<string>(() => `rev-${Date.now()}`)
@@ -629,6 +678,15 @@ export function WorkspaceShell() {
             ? remoteProjects.find((p) => p.id === requestedProjectId)
             : null
 
+          const VALID_TABS: WorkflowTab[] = [
+            'projects', 'new-analysis', 'overview', 'requirements', 'evidence',
+            'verification', 'questions', 'client-collaboration', 'brief',
+            'deliverables', 'readiness', 'scope-changes', 'communication',
+            'exports', 'history', 'profile', 'account',
+          ]
+          const isValidTab = (t: string | null): t is WorkflowTab =>
+            Boolean(t && (VALID_TABS as string[]).includes(t))
+
           if (requestedProject) {
             setPrivateSession(false)
             setAnalysis(requestedProject.analysisResult)
@@ -656,17 +714,13 @@ export function WorkspaceShell() {
               method: activeSession.preferences.defaultAnalysisEngine,
               readinessLabel: requestedProject.readinessLabel,
             })
-            setTab(
-              requestedTab === 'new-analysis' || requestedTab === 'projects' || requestedTab === 'profile'
-                ? requestedTab
-                : 'overview'
-            )
+            setTab(isValidTab(requestedTab) ? requestedTab : 'overview')
             setLoading(false)
             return
           }
 
           await loadSample('deterministic', activeSession.user.id, activeSession.isDemo)
-          if (requestedTab === 'new-analysis' || requestedTab === 'projects' || requestedTab === 'profile') {
+          if (isValidTab(requestedTab)) {
             setTab(requestedTab)
           }
           return
@@ -1151,7 +1205,24 @@ export function WorkspaceShell() {
       setSourceOpen(false)
     }
     setMobileNavOpen(false)
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href)
+      url.searchParams.set('tab', next)
+      if (projectMeta?.id && !session.isDemo) {
+        url.searchParams.set('project', projectMeta.id)
+      }
+      window.history.pushState({ tab: next }, '', url.toString())
+    }
   }
+
+  useEffect(() => {
+    const onPopState = () => {
+      const param = new URLSearchParams(window.location.search).get('tab') as WorkflowTab | null
+      if (param) setTab(param)
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
 
   const renderSidebarContent = (collapsed: boolean) => (
     <div className="flex h-full flex-col">
@@ -1886,7 +1957,10 @@ export function WorkspaceShell() {
                     }}
                     clarificationLog={clarificationLog}
                     onRecordClarification={(entry, questionId) => {
-                      setClarificationLog((prev) => [entry, ...prev])
+                      setClarificationLog((prev) => {
+                        const filtered = prev.filter((item) => item.question !== entry.question)
+                        return [entry, ...filtered]
+                      })
                       setAnsweredQuestionIds((prev) => ({ ...prev, [questionId]: true }))
                     }}
                     clientResponses={collabResponses}

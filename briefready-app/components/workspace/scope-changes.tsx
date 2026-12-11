@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Check,
@@ -131,8 +131,18 @@ export function ScopeChanges({
       return
     }
     void loadScopeComparisons(projectId)
-      .then((list) => setSavedHistory(list))
-      .catch(() => setSavedHistory([]))
+      .then((list) => {
+        setSavedHistory(list)
+        if (list.length > 0) setHistoryOpen(true)
+      })
+      .catch((err: unknown) => {
+        setSavedHistory([])
+        setError(
+          err instanceof Error
+            ? `Unable to load saved scope comparisons: ${err.message}`
+            : 'Unable to load saved scope comparisons.',
+        )
+      })
   }, [projectId, canPersist, storageKey])
 
   // Persist current comparison state across page refreshes
@@ -148,7 +158,7 @@ export function ScopeChanges({
     }
   }, [storageKey, updateText, updateMode, result])
 
-  const runComparison = (e: React.FormEvent) => {
+  const runComparison = async (e: React.FormEvent) => {
     e.preventDefault()
     const trimmed = updateText.trim()
     if (!trimmed) {
@@ -170,6 +180,27 @@ export function ScopeChanges({
       setActiveComparisonId(null)
       setActiveFilter('All')
       setExpandedIds({})
+
+      if (canPersist && projectId && ownerId) {
+        try {
+          const saved = await saveScopeComparison({
+            projectId,
+            ownerId,
+            baselineVersionLabel: baselineVersion,
+            result: next,
+          })
+          setActiveComparisonId(saved.id)
+          setSavedHistory((prev) => [saved, ...prev])
+          setHistoryOpen(true)
+          setSaveMessage('Scope comparison saved to history.')
+        } catch (saveErr) {
+          setError(
+            saveErr instanceof Error
+              ? `Comparison completed, but failed to save to Supabase: ${saveErr.message}`
+              : 'Comparison completed, but failed to save to Supabase.',
+          )
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to analyze scope changes.')
     } finally {
@@ -458,8 +489,8 @@ export function ScopeChanges({
                 {filteredItems.map((item) => {
                   const isExpanded = Boolean(expandedIds[item.id])
                   return (
-                    <>
-                      <tr key={item.id} className="hover:bg-muted/20">
+                    <Fragment key={item.id}>
+                      <tr className="hover:bg-muted/20">
                         <td className="px-3 py-2.5 font-medium text-foreground">
                           <button
                             type="button"
@@ -522,7 +553,7 @@ export function ScopeChanges({
                           </td>
                         </tr>
                       )}
-                    </>
+                    </Fragment>
                   )
                 })}
               </tbody>

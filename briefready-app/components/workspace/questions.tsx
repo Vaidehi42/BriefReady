@@ -296,7 +296,15 @@ export function Questions({
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    setReplyOpenId(isReplying ? null : q.id)
+                                    if (isReplying) {
+                                      setReplyOpenId(null)
+                                    } else {
+                                      const existing = clarificationLog.find(
+                                        (l) => l.id.startsWith(`${q.id}-`) || l.question === q.question || l.question === display,
+                                      )
+                                      setReplyDraft(existing?.clientReply ?? '')
+                                      setReplyOpenId(q.id)
+                                    }
                                     setReplyError(null)
                                   }}
                                   className="inline-flex items-center gap-1 text-primary hover:underline"
