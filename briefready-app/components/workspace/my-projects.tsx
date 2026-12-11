@@ -181,9 +181,9 @@ export function MyProjects({
                   <p className="line-clamp-3 text-xs leading-relaxed text-[#64748B]">{p.description}</p>
                   <p className="text-[11px] font-medium text-[#1D4ED8]">{p.readinessLabel}</p>
                 </div>
-                <div className="flex items-center justify-between border-t border-[#E2E8F0] pt-2.5 text-[11px] text-[#64748B]">
-                  <span>Updated {p.updatedAt}</span>
-                  <div className="flex items-center gap-1.5">
+                <div className={cn('flex border-t border-[#E2E8F0] pt-2.5 text-[11px] text-[#64748B]', viewMode === 'grid' ? 'flex-col gap-2' : 'flex-wrap items-center justify-between gap-2')}>
+                  <span className="whitespace-nowrap">Updated {p.updatedAt}</span>
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button type="button" onClick={() => onOpenProject(p.id)} className="inline-flex items-center gap-1 rounded bg-[#0B1F3A] px-2.5 py-1 font-medium text-white hover:bg-[#1D4ED8] hover:text-white"><FolderOpen className="size-3" aria-hidden="true" /> Open</button>
                     {!showArchived ? <>
                       <button type="button" onClick={() => { setRenamingId(p.id); setRenameDraft(p.name) }} className="rounded border border-[#CBD5E1] bg-white px-2 py-1 text-[#334155] hover:bg-[#F1F5F9] hover:text-[#0F172A]">Rename</button>
