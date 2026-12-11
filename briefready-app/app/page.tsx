@@ -7,7 +7,7 @@ import { BeforeAfter } from '@/components/landing/before-after'
 import { ResearchValidation } from '@/components/landing/research-validation'
 import { HowItWorks } from '@/components/landing/how-it-works'
 import { Features } from '@/components/landing/features'
-import { SiteFooter, WorkspaceCta } from '@/components/landing/workspace-cta'
+import { DocsIntro, SiteFooter, WorkspaceCta } from '@/components/landing/workspace-cta'
 import './landing.css'
 
 export default function HomePage() {
@@ -23,6 +23,7 @@ export default function HomePage() {
         <VerificationGate />
         <HowItWorks />
         <Features />
+        <DocsIntro />
         <WorkspaceCta />
       </main>
       <SiteFooter />

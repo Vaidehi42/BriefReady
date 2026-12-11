@@ -49,10 +49,47 @@ export function WorkspaceCta() {
   )
 }
 
+export function DocsIntro() {
+  return (
+    <section className="border-t border-border py-14 md:py-16">
+      <div className="mx-auto grid max-w-6xl gap-8 px-6 md:grid-cols-12 md:items-center">
+        <div className="md:col-span-7">
+          <h2 className="text-2xl font-semibold tracking-tight text-white md:text-3xl">
+            Everything you need to get started.
+          </h2>
+          <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#C3D2E5] md:text-base">
+            Explore how BriefReady works, understand its features and learn how to turn your first client request into a structured project brief.
+          </p>
+          <Link
+            href="/guide"
+            className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-[#93C5FD] transition hover:text-white"
+          >
+            Read the User Guide <ArrowRight className="size-3.5" aria-hidden="true" />
+          </Link>
+        </div>
+        <div className="rounded-xl border border-white/10 bg-white/[0.02] p-6 md:col-span-5">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#93C5FD]">Built by Team SV</p>
+          <p className="mt-2 text-sm leading-relaxed text-[#C3D2E5]">
+            BriefReady was created by Vaidehi Narvekar and Shreya Desai for the CodeElitePune hackathon to help freelancers eliminate guesswork before building.
+          </p>
+          <Link
+            href="/about"
+            className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-white transition hover:text-[#93C5FD]"
+          >
+            Meet the team <ArrowRight className="size-3.5" aria-hidden="true" />
+          </Link>
+        </div>
+      </div>
+    </section>
+  )
+}
+
 const FOOTER_NAV = [
-  { href: '#how', label: 'How It Works' },
-  { href: '#features', label: 'Features' },
-  { href: '#gate', label: 'Evidence Verification' },
+  { href: '/#how', label: 'How It Works' },
+  { href: '/#features', label: 'Features' },
+  { href: '/#gate', label: 'Evidence Verification' },
+  { href: '/guide', label: 'User Guide' },
+  { href: '/about', label: 'About Us' },
   { href: '/workspace', label: 'Workspace' },
 ]
 
