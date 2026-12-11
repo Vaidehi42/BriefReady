@@ -43,8 +43,8 @@ export function Hero() {
   return (
     <section ref={section} className="landing-hero-section relative flex flex-col items-center overflow-hidden bg-[#0B1F3A] px-0 pb-12 pt-24 md:pb-16 md:pt-28">
       <div className="landing-hero-frame relative isolate aspect-video overflow-hidden bg-[#0B1F3A] text-white">
-        {!reduced && !failed && <video ref={video} muted loop playsInline preload="metadata" poster="/briefready-hero-poster.jpg" src="/briefready-hero.mp4" aria-hidden="true" onTimeUpdate={sync} onLoadedData={() => setReady(true)} onError={() => setFailed(true)} className="pointer-events-none absolute inset-0 z-0 h-full w-full object-contain opacity-100" />}
-        <div className="absolute inset-0 z-10 flex items-center px-[7%] py-[8%]">
+        {!reduced && !failed && <video ref={video} muted loop playsInline preload="metadata" poster="/briefready-hero-poster.jpg" src="/briefready-hero.mp4" aria-hidden="true" onTimeUpdate={sync} onLoadedData={() => setReady(true)} onError={() => setFailed(true)} className="pointer-events-none absolute inset-0 z-0 h-full w-full origin-bottom scale-[1.16] object-cover opacity-100" />}
+        <div className="absolute inset-0 z-10 flex items-start px-[7%] pt-[12%] md:pt-[10%]">
         <div className="max-w-[38rem]">
           <h1 className="sr-only">BriefReady — Turn client chaos into project clarity.</h1>
           <div aria-hidden="true" className="mb-4 min-h-[8rem] sm:min-h-[9rem] lg:min-h-[10rem]">

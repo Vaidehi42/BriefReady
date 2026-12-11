@@ -2,8 +2,7 @@
 // GEMINI_API_KEY is read from the server environment and never sent to the
 // browser. To switch provider, change this file only.
 
-const DEFAULT_MODEL = 'gemini-2.5-flash'
-const FALLBACK_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash']
+const DEFAULT_MODEL = 'gemini-3.5-flash-lite'
 const TIMEOUT_MS = 30_000
 
 export class GeminiError extends Error {
@@ -21,7 +20,7 @@ export function geminiConfigured(): boolean {
 
 function models(): string[] {
   const preferred = process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL
-  return [preferred, ...FALLBACK_MODELS.filter((m) => m !== preferred)]
+  return [preferred]
 }
 
 export async function generateText(opts: {
