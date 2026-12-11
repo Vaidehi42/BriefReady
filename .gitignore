@@ -21,3 +21,6 @@ Thumbs.db
 .vscode/
 reference-v2-engine/
 backend/briefready_backend_v1.1/
+
+.vercel
+.env*
