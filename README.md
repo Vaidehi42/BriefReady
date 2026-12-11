@@ -8,7 +8,7 @@
 Freelancers and small teams often receive incomplete, vague, or contradictory project requests via email or chat. Starting work on assumptions leads to scope creep, unpaid revisions, rework, and delivery delays.
 
 ## Solution
-LINK:-https://briefready-one-tau.vercel.app/
+LINK:- https://briefready-one-tau.vercel.app/
 
 BriefReady turns raw client requests into structured, evidence-verified project briefs:
 - **Two analysis modes, one verifier:**
