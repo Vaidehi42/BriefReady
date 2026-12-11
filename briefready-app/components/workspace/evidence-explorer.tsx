@@ -3,24 +3,26 @@
 import { useMemo, useRef, useState } from 'react'
 import { FileText, ListTree, Quote } from 'lucide-react'
 import { StatusBadge } from '@/components/brand/status-badge'
-import { normalizeStatus, type RequirementItem } from '@/lib/api'
-import { segmentSource } from '@/lib/highlight'
+import { normalizeStatus, type Contradiction, type RequirementItem } from '@/lib/api'
+import { segmentSource, type HighlightSpan } from '@/lib/highlight'
 import { STATUS_META, STATUS_ORDER, type Status } from '@/lib/status'
 import { cn } from '@/lib/utils'
 
 const HIGHLIGHT: Record<Status, { idle: string; active: string }> = {
   confirmed: { idle: 'marker-confirmed', active: 'marker-confirmed marker-selected' },
   unclear: { idle: 'marker-unclear', active: 'marker-unclear marker-selected' },
-  missing: { idle: 'marker-contradiction', active: 'marker-contradiction marker-selected' },
+  missing: { idle: 'marker-unclear', active: 'marker-unclear marker-selected' },
   suggested: { idle: 'marker-unclear', active: 'marker-unclear marker-selected' },
 }
 
 export function EvidenceExplorer({
   originalText,
   items,
+  contradictions = [],
 }: {
   originalText: string
   items: RequirementItem[]
+  contradictions?: Contradiction[]
 }) {
   const [selectedId, setSelectedId] = useState<string>(items[0]?.id ?? '')
   const [filter, setFilter] = useState<Status | 'all'>('all')
@@ -30,21 +32,22 @@ export function EvidenceExplorer({
 
   const byId = useMemo(() => Object.fromEntries(items.map((r) => [r.id, r])), [items])
 
-  const segments = useMemo(
-    () =>
-      segmentSource(
-        originalText,
-        items
-          .filter((r) => r.source_quote && normalizeStatus(r.status) !== 'missing')
-          .map((r) => ({
-            quote: r.source_quote as string,
-            refId: r.id,
-            start: r.char_start,
-            end: r.char_end,
-          })),
-      ),
-    [originalText, items],
-  )
+  const segments = useMemo(() => {
+    const spans: HighlightSpan[] = items
+      .filter((r) => r.source_quote && normalizeStatus(r.status) !== 'missing')
+      .map((r) => ({
+        quote: r.source_quote as string,
+        refId: r.id,
+        start: r.char_start,
+        end: r.char_end,
+        priority: 1,
+      }))
+    for (const c of contradictions) {
+      spans.push({ quote: c.quote_a, refId: `contra:${c.id}:a`, start: c.char_start_a, end: c.char_end_a, priority: 2 })
+      spans.push({ quote: c.quote_b, refId: `contra:${c.id}:b`, start: c.char_start_b, end: c.char_end_b, priority: 2 })
+    }
+    return segmentSource(originalText, spans)
+  }, [originalText, items, contradictions])
 
   const visible = items.filter((r) => filter === 'all' || normalizeStatus(r.status) === filter)
   const effectiveSelectedId = byId[selectedId] ? selectedId : (visible[0]?.id ?? items[0]?.id ?? '')
@@ -106,17 +109,39 @@ export function EvidenceExplorer({
           aria-labelledby="source-heading"
           className={cn('min-h-0 flex-col border-border lg:flex lg:border-r', mobilePane === 'source' ? 'flex' : 'hidden')}
         >
-          <header className="flex items-center justify-between border-b border-border px-5 py-2.5">
+          <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-2.5">
             <h2 id="source-heading" className="text-[13px] font-semibold text-navy">
               Original client request
             </h2>
-            <span className="font-mono text-[11px] text-muted-foreground">{originalText.length} chars</span>
+            <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2.5 w-3 rounded-[2px] bg-[#A7E8AC]" aria-hidden="true" />
+                Confirmed
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2.5 w-3 rounded-[2px] bg-[#F5DE80]" aria-hidden="true" />
+                Unclear
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2.5 w-3 rounded-[2px] bg-[#FCA5A5]" aria-hidden="true" />
+                Contradiction
+              </span>
+              <span className="font-mono text-[11px] text-muted-foreground">{originalText.length} chars</span>
+            </div>
           </header>
           <div ref={sourceRef} className="max-h-[70svh] min-h-0 flex-1 overflow-y-auto bg-background/60 lg:max-h-none">
             <div className="mx-auto max-w-[62ch] px-5 py-7 md:px-8">
               <p className="whitespace-pre-wrap text-[15px] leading-8 text-foreground/75">
                 {segments.map((seg, i) => {
                   if (!seg.refId) return <span key={i}>{seg.text}</span>
+                  const isContra = seg.refId.startsWith('contra:')
+                  if (isContra) {
+                    return (
+                      <span key={`${seg.refId}-${i}`} data-ref={seg.refId} className="marker-contradiction inline text-left">
+                        {seg.text}
+                      </span>
+                    )
+                  }
                   const req = byId[seg.refId]
                   if (!req) return <span key={i}>{seg.text}</span>
                   const norm = normalizeStatus(req.status)

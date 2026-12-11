@@ -1043,10 +1043,11 @@ export function WorkspaceShell() {
         refId: i.id,
         start: i.char_start,
         end: i.char_end,
+        priority: 1,
       }))
     for (const c of analysis.contradictions) {
-      spans.push({ quote: c.quote_a, refId: `contra:${c.id}:a`, start: c.char_start_a, end: c.char_end_a })
-      spans.push({ quote: c.quote_b, refId: `contra:${c.id}:b`, start: c.char_start_b, end: c.char_end_b })
+      spans.push({ quote: c.quote_a, refId: `contra:${c.id}:a`, start: c.char_start_a, end: c.char_end_a, priority: 2 })
+      spans.push({ quote: c.quote_b, refId: `contra:${c.id}:b`, start: c.char_start_b, end: c.char_end_b, priority: 2 })
     }
     return segmentSource(analysis.original_text, spans)
   }, [analysis])
@@ -1701,7 +1702,11 @@ export function WorkspaceShell() {
                 )}
 
                 {tab === 'evidence' && (
-                  <EvidenceExplorer originalText={analysis.original_text} items={analysis.items} />
+                  <EvidenceExplorer
+                    originalText={analysis.original_text}
+                    items={analysis.items}
+                    contradictions={analysis.contradictions}
+                  />
                 )}
 
                 {tab === 'verification' && <VerificationGate analysis={analysis} />}
@@ -1952,7 +1957,7 @@ export function WorkspaceShell() {
                       Unclear
                     </span>
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="h-2.5 w-3.5 rounded-[2px] bg-[#F2A4BC]" aria-hidden="true" />
+                      <span className="h-2.5 w-3.5 rounded-[2px] bg-[#FCA5A5]" aria-hidden="true" />
                       Contradiction
                     </span>
                   </div>
