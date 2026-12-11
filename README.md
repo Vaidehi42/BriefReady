@@ -9,6 +9,7 @@ Freelancers and small teams often receive incomplete, vague, or contradictory pr
 
 ## Solution
 LINK:-https://briefready-one-tau.vercel.app/
+
 BriefReady turns raw client requests into structured, evidence-verified project briefs:
 - **Two analysis modes, one verifier:**
   - *Offline mode:* deterministic extraction and verification in the browser, no API key.
