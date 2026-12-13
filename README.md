@@ -104,10 +104,7 @@ Check the backend at `http://localhost:3000/api/health`.
 
 ## AI and tools used
 
-- **Gemini (`gemini-3.5-flash-lite`)** — Smart Analysis requirement extraction and BriefAssist Q&A
-- **Supabase** — Authentication, PostgreSQL persistence, and Row Level Security
-- **Next.js** — Full-stack React framework and API routes
-- **shadcn/ui** — Accessible UI primitives
-- **jsPDF** — Client-side PDF report generation with embedded Noto Sans Unicode fonts
-- **three.js / @react-three/fiber** — 3D document-transformation animation
-- **AI coding assistants** — TODO: confirm which AI coding assistants were used
+- **Gemini (runtime):** proposes requirement candidates; the Evidence Gate verifies them. Model: `gemini-3.5-flash-lite`
+- **Antigravity:** AI coding assistant used for [TODO: what it was used for]
+- [TODO: any other AI tool, such as v0, ChatGPT, Claude, Copilot, or "none"]
+- **Libraries and templates:** Next.js, shadcn/ui, Supabase, jsPDF, three.js / react-three-fiber, and any starter or boilerplate we began from [TODO: name it]
