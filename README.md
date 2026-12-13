@@ -64,6 +64,8 @@ BriefReady/
 │   │   └── engine.ts      #   loads lib/engine on the server
 │   ├── app/api/           # BACKEND: HTTP endpoints (analyze, assist, health)
 │   ├── lib/engine/        # Rule engine + Evidence Gate + scoring (runs on server and in browser)
+│   ├── lib/supabase/      # DATABASE: Supabase client and database access
+│   ├── supabase/migrations/ # DATABASE: SQL migrations and row level security policies
 │   ├── tests/             # Backend tests (node --test)
 │   ├── app/, components/  # FRONTEND: pages and workspace UI
 │   └── lib/               # Shared types, exports, demo storage
