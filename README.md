@@ -108,3 +108,22 @@ Check the backend at `http://localhost:3000/api/health`.
 - **Antigravity:** AI coding assistant used for [TODO: what it was used for]
 - [TODO: any other AI tool, such as v0, ChatGPT, Claude, Copilot, or "none"]
 - **Libraries and templates:** Next.js, shadcn/ui, Supabase, jsPDF, three.js / react-three-fiber, and any starter or boilerplate we began from [TODO: name it]
+
+## Architecture & Persistence
+
+BriefReady uses Supabase for authentication, projects, version history, and scope comparisons, alongside a passwordless token-link Client Portal (`/invite/[token]`). Unsaved/demo projects keep scope-change state in `localStorage`.
+
+## Database setup
+
+Run these migrations in order in the **Supabase Dashboard → SQL Editor**:
+1. `briefready-app/supabase/migrations/20261210000100_briefready_supabase.sql`
+2. `briefready-app/supabase/migrations/20261211000100_scope_comparisons.sql`
+3. `briefready-app/supabase/migrations/20261211000200_client_collaboration.sql`
+4. `briefready-app/supabase/migrations/20261211000300_passwordless_client_portal.sql`
+5. `briefready-app/supabase/migrations/20261211000400_harden_portal_functions.sql`
+6. `briefready-app/supabase/migrations/20261211000500_portal_dedupe.sql`
+7. `briefready-app/supabase/migrations/20261211000600_portal_token_submissions.sql`
+
+Required environment variables:
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
