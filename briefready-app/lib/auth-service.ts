@@ -39,7 +39,7 @@ export interface DemoSession {
 }
 
 let sessionState: DemoSession = {
-  authenticated: true,
+  authenticated: process.env.NODE_ENV !== 'production',
   user: DEMO_USER,
   profile: DEFAULT_PROFILE,
   preferences: DEFAULT_PREFERENCES,
@@ -80,7 +80,7 @@ export function updateDemoPreferences(patch: Partial<UserPreferences>): DemoSess
 export function createUserSession(user: SupabaseUser, profile: ProfileRow): DemoSession {
   const preferences = parsePreferences(profile.preferences, user.id)
   return {
-    authenticated: true,
+    authenticated: process.env.NODE_ENV !== 'production',
     isDemo: false,
     user: {
       id: user.id,

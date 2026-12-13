@@ -101,3 +101,13 @@ Check the backend at `http://localhost:3000/api/health`.
 ## Current Implementation Status & Limitations
 - **Working:** Offline in-browser analysis, server-side Smart Analysis via `/api/analyze` (Gemini + Evidence Gate), `/api/assist` chat, `/api/health`, Evidence Explorer, Verification Gate, Clarification Questions, Editable Brief, Deliverables Checklist, Scope Changes, A4 PDF Export, Client Communication Studio, BriefAssist, and Demo My Projects / Profile UI.
 - **Demo / Pending:** Authentication (`/login`, `/register`) and multi-user project persistence use a client-side demo session adapter; production database and OAuth are not yet connected.
+
+## AI and tools used
+
+- **Gemini (`gemini-3.5-flash-lite`)** — Smart Analysis requirement extraction and BriefAssist Q&A
+- **Supabase** — Authentication, PostgreSQL persistence, and Row Level Security
+- **Next.js** — Full-stack React framework and API routes
+- **shadcn/ui** — Accessible UI primitives
+- **jsPDF** — Client-side PDF report generation with embedded Noto Sans Unicode fonts
+- **three.js / @react-three/fiber** — 3D document-transformation animation
+- **AI coding assistants** — TODO: confirm which AI coding assistants were used
