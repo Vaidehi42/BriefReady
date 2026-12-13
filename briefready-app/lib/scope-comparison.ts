@@ -752,6 +752,52 @@ export function compareScope({
     })
   }
 
+  // 3b. Generalized explicit "Add / Include <feature>" clauses not already captured
+  for (const sentence of splitSentences(trimmedUpdate)) {
+    const addMatch = /^(?:also\s+)?(?:add|include|we\s+need|please\s+add)\s+(.+)$/i.exec(sentence)
+    if (!addMatch) continue
+    if (/\b\d+\s+(?:more\s+)?(?:pages?|screens?|revisions?|rounds?)\b/i.test(sentence)) continue
+    const clauses = addMatch[1]
+      .replace(/[.!?]+$/, '')
+      .split(/\s*(?:,|;|\band\b)\s*/i)
+      .map((c) => c.replace(/^(?:a|an|the)\s+/i, '').trim())
+      .filter((c) => c.length >= 4)
+
+    for (const clause of clauses) {
+      const normCl = normalizeLabel(clause)
+      const alreadyCaptured = items.some((it) => {
+        const normIt = normalizeLabel(it.requirementName)
+        if (!normIt || !normCl) return false
+        return (
+          tokenOverlapScore(it.requirementName, clause) >= 0.4 ||
+          normIt.includes(normCl) ||
+          normCl.includes(normIt)
+        )
+      })
+      if (alreadyCaptured) continue
+      const imp = assessImpact(clause, 'Added', '—', clause)
+      items.push({
+        id: nextId(),
+        requirementName: clause.charAt(0).toUpperCase() + clause.slice(1),
+        category: 'Functional Scope',
+        originalValue: '—',
+        updatedValue: clause,
+        classification: 'Added',
+        originalQuote: null,
+        updatedQuote: sentence,
+        explanation: 'New requirement explicitly requested in the client update.',
+        evidenceLimitations: null,
+        clarificationNeeded: null,
+        impactLevel: imp.level,
+        impactAreas: imp.areas,
+        impactExplanation: imp.explanation,
+        suggestedQuestion: `Can we confirm the acceptance criteria and commercial impact for "${clause}"?`,
+        decision: 'Pending review',
+        reviewNote: '',
+      })
+    }
+  }
+
   // 4. Build overall qualitative summary
   const counts: Record<ScopeChangeClassification, number> = {
     Added: 0,
