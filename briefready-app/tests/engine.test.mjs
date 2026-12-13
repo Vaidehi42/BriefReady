@@ -215,3 +215,32 @@ test('negated deliverables and contractions are not confirmed as wanted features
   assert.equal(r4.items.some((i) => i.status === 'Confirmed' && i.text === 'Blog'), false)
   assert.equal(r4.items.some((i) => i.status === 'Confirmed' && i.text === 'Not wanted: Blog'), true)
 })
+
+test('budget ranges, page ranges, EU number formats, and trimmed source quotes', () => {
+  const r1 = pipeline.analyze('Our budget is between $1,000 and $2,000.')
+  assert.equal(r1.items.filter((i) => i.status === 'Unclear' && i.text === 'Budget range: $1,000\u2013$2,000').length, 1)
+  assert.equal(r1.contradictions.length, 0)
+
+  const r2 = pipeline.analyze('Budget is $1,000-$2,000.')
+  assert.equal(r2.items.filter((i) => i.status === 'Unclear' && i.text === 'Budget range: $1,000\u2013$2,000').length, 1)
+  assert.equal(r2.contradictions.length, 0)
+
+  const r3 = pipeline.analyze('We need 5-7 pages for the website.')
+  assert.equal(r3.items.some((i) => i.status === 'Unclear' && i.text === 'Page range: 5\u20137 pages'), true)
+  assert.equal(r3.items.some((i) => i.status === 'Confirmed' && i.text === '7 pages'), false)
+
+  const r4 = pipeline.analyze('Budget is 3 000 \u20AC.')
+  assert.equal(r4.items.some((i) => i.status === 'Confirmed' && i.text === 'Budget: 3000 EUR'), true)
+
+  const r5 = pipeline.analyze('Budget is \u20AC3 000.')
+  assert.equal(r5.items.some((i) => i.status === 'Confirmed' && i.text === 'Budget: 3000 EUR'), true)
+
+  const r6 = pipeline.analyze('Budget is \u20AC1.500.')
+  assert.equal(r6.items.some((i) => i.status === 'Unclear' && i.reason === 'number format ambiguous (1.5 or 1,500?)'), true)
+
+  for (const item of [...r4.items, ...r5.items]) {
+    if (item.source_quote) {
+      assert.equal(item.source_quote, item.source_quote.trim())
+    }
+  }
+})

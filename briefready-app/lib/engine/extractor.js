@@ -139,6 +139,25 @@
   }
 
   function pages(ctx) {
+    const rePageRange = new RegExp('\\b(\\d{1,3}|' + U.NUM_WORDS + ')\\s*(?:-|–|to)\\s*(\\d{1,3}|' + U.NUM_WORDS + ')\\s*(?:pages?|pager)\\b', 'gi');
+    U.each(rePageRange, ctx.w, (m) => {
+      const s = m.index, e = s + m[0].length;
+      if (!ctx.claims.free(s, e) || negStart(ctx, s) !== -1) return;
+      ctx.claims.add(s, e);
+      const a = U.toNumber(m[1]);
+      const b = U.toNumber(m[2]);
+      ctx.add({
+        key: 'pages',
+        field: null,
+        status: 'Unclear',
+        category: 'Scope',
+        text: 'Page range: ' + a + '\u2013' + b + ' pages',
+        reason: 'A range of pages was given instead of an exact page count.',
+        start: s,
+        end: e,
+        question: 'You mentioned ' + a + '\u2013' + b + ' pages. What is the exact page count?',
+      });
+    });
     const rePC = new RegExp('\\b(\\d{1,3}|' + U.NUM_WORDS + ')[- ]?(?:pages?|pager)\\b', 'gi');
     U.each(rePC, ctx.w, (m) => {
       const s = m.index, e = s + m[0].length;
@@ -246,10 +265,50 @@
   }
 
   function money(ctx) {
-    const reMoney = /(?:[$\u20AC\u00A3\u20B9]|\b(?:usd|eur|gbp|inr|aud|cad|rs\.?)\s?)\s?\d[\d,]*(?:\.\d+)?\s?(?:k|m|lakhs?|crores?)?\b(?:\s*(?:-|to)\s*(?:[$\u20AC\u00A3\u20B9]\s?)?\d[\d,]*(?:\.\d+)?\s?(?:k|m|lakhs?)?\b)?|\b\d[\d,]*(?:\.\d+)?\s?k?\s?(?:dollars|usd|eur|euros|inr|rupees|gbp|pounds)\b/gi;
+    const singleAmt = '(?:[$\u20AC\u00A3\u20B9]\\s?\\d[\\d,\\s]*(?:\\.\\d+)?\\s?(?:k|m|lakhs?|crores?)?|\\d[\\d,\\s]*(?:\\.\\d+)?\\s?(?:k|m|lakhs?|crores?)?\\s?[$\u20AC\u00A3\u20B9])';
+    const reBetween = new RegExp('\\bbetween\\s+(' + singleAmt + ')\\s+and\\s+(' + singleAmt + ')', 'gi');
+    U.each(reBetween, ctx.w, (m) => {
+      const s = m.index, e = s + m[0].length;
+      if (!ctx.claims.free(s, e)) return;
+      ctx.claims.add(s, e);
+      ctx.add({
+        key: 'budget',
+        field: null,
+        status: 'Unclear',
+        category: 'Budget',
+        text: 'Budget range: ' + m[1].trim() + '\u2013' + m[2].trim(),
+        reason: 'A budget range was given instead of a fixed amount.',
+        start: s,
+        end: e,
+        question: 'You mentioned a budget ' + m[0].trim() + '. What is the target or maximum budget?',
+      });
+    });
+
+    const reDashRange = new RegExp('(' + singleAmt + ')\\s*(?:-|–|to)\\s*(' + singleAmt + ')', 'gi');
+    U.each(reDashRange, ctx.w, (m) => {
+      const s = m.index, e = s + m[0].length;
+      if (!ctx.claims.free(s, e)) return;
+      ctx.claims.add(s, e);
+      ctx.add({
+        key: 'budget',
+        field: null,
+        status: 'Unclear',
+        category: 'Budget',
+        text: 'Budget range: ' + m[1].trim() + '\u2013' + m[2].trim(),
+        reason: 'A budget range was given instead of a fixed amount.',
+        start: s,
+        end: e,
+        question: 'You mentioned a budget range of ' + m[1].trim() + '\u2013' + m[2].trim() + '. What is the fixed or maximum budget?',
+      });
+    });
+
+    const reMoney = /(?:[$\u20AC\u00A3\u20B9]|\b(?:usd|eur|gbp|inr|aud|cad|rs\.?)\s?)\s?\d[\d,\s]*(?:\.\d+)?\s?(?:k|m|lakhs?|crores?)?\b|\b\d[\d,\s]*(?:\.\d+)?\s?[$\u20AC\u00A3\u20B9]|\b\d[\d,]*(?:\.\d+)?\s?k?\s?(?:dollars|usd|eur|euros|inr|rupees|gbp|pounds)\b/gi;
     const ctxWords = /\b(?:budget|pay|paying|spend|spending|cost|costs|fee|offer|quote|rate|afford|total|invest|investment|allocate|allocated)\b/i;
     U.each(reMoney, ctx.w, (m) => {
-      const s = m.index, e = s + m[0].length;
+      const rawMatch = m[0];
+      const trimmed = rawMatch.trim();
+      const lead = rawMatch.length - rawMatch.trimStart().length;
+      const s = m.index + lead, e = s + trimmed.length;
       if (!ctx.claims.free(s, e)) return;
       ctx.claims.add(s, e);
       const sent = ctx.sentOf(s);
@@ -258,18 +317,39 @@
       const forAmount = /\bfor\s+(?:only\s+|just\s+)?$/i.test(before);
       const product = /\b(?:products?|items?)\s+(?:priced|cost|sell|selling)|\bprice[sd]?\s+(?:of|at|from)\b/i.test(sent.text);
       const budgetish = !product && (ctxWords.test(sent.text) || forAmount);
+
+      if (/[€$£₹]?\s*\d{1,3}\.\d{3}(?!\d)/.test(trimmed)) {
+        ctx.add({
+          key: 'budget',
+          field: null,
+          status: 'Unclear',
+          category: 'Budget',
+          text: 'Ambiguous amount: ' + trimmed,
+          reason: 'number format ambiguous (1.5 or 1,500?)',
+          start: s,
+          end: e,
+          question: 'You wrote \u201C' + trimmed + '\u201D. Is that 1.5 or 1,500?',
+        });
+        return;
+      }
+
+      let normalized = trimmed;
+      if (/^(?:\u20AC\s?\d[\d\s]*|\d[\d\s]*\s?\u20AC)$/.test(trimmed) && /\d\s\d{3}/.test(trimmed)) {
+        normalized = trimmed.replace(/\u20AC/g, '').replace(/\s+/g, '') + ' EUR';
+      }
+
       if (approx) {
         const qual = /\b(?:around|about|approx(?:imately)?|roughly|up\s+to|maybe|at\s+most|under|less\s+than|max(?:imum)?)\s*$|~\s*$/i.exec(before);
         const qualText = qual ? qual[0].trim() : '';
-        const c = ctx.add({ key: 'budget', field: null, status: 'Unclear', category: 'Budget', text: 'Approximate amount: ' + m[0], reason: 'The amount is qualified (\u201C' + (qualText || m[0]) + '\u201D), so it is not clear whether it is a fixed price or a ceiling.', start: s, end: e,
-          question: 'You wrote \u201C' + (qualText ? qualText + ' ' + m[0] : m[0]) + '\u201D. Is that a fixed budget, a maximum, or an estimate?' });
+        const c = ctx.add({ key: 'budget', field: null, status: 'Unclear', category: 'Budget', text: 'Approximate amount: ' + normalized, reason: 'The amount is qualified (\u201C' + (qualText || trimmed) + '\u201D), so it is not clear whether it is a fixed price or a ceiling.', start: s, end: e,
+          question: 'You wrote \u201C' + (qualText ? qualText + ' ' + trimmed : trimmed) + '\u201D. Is that a fixed budget, a maximum, or an estimate?' });
         ctx.budgetItems.push(c);
       } else if (budgetish) {
-        const c = ctx.add({ key: 'budget', field: 'budget', status: 'Confirmed', category: 'Budget', text: 'Budget: ' + m[0], value: m[0], start: s, end: e, sentStart: sent.start });
+        const c = ctx.add({ key: 'budget', field: 'budget', status: 'Confirmed', category: 'Budget', text: 'Budget: ' + normalized, value: normalized, start: s, end: e, sentStart: sent.start });
         ctx.budgetItems.push(c);
       } else {
-        ctx.add({ key: 'budget', field: null, status: 'Unclear', category: 'Budget', text: 'Amount mentioned: ' + m[0], reason: 'An amount appears but the request does not say what it covers.', start: s, end: e,
-          question: 'You mention ' + m[0] + '. What does that amount cover, and is it the total budget?' });
+        ctx.add({ key: 'budget', field: null, status: 'Unclear', category: 'Budget', text: 'Amount mentioned: ' + normalized, reason: 'An amount appears but the request does not say what it covers.', start: s, end: e,
+          question: 'You mention ' + trimmed + '. What does that amount cover, and is it the total budget?' });
       }
     });
     U.each(/\bbudget\s*(?:is|of|:|around|about)?\s*(\d[\d,]*(?:\.\d+)?\s?[kK]?)\b/gi, ctx.w, (m) => {
