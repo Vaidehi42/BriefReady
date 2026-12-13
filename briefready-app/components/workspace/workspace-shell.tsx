@@ -384,6 +384,24 @@ export function WorkspaceShell() {
   const [manualExpandedIds, setManualExpandedIds] = useState<Record<string, boolean>>({})
   const [tab, setTab] = useState<WorkflowTab>('projects')
   const [darkMode, setDarkMode] = useState(false)
+
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem('briefready-theme') === 'dark') setDarkMode(true)
+    } catch {
+      // ignore storage errors
+    }
+  }, [])
+
+  const toggleTheme = () => {
+    const next = !darkMode
+    setDarkMode(next)
+    try {
+      window.localStorage.setItem('briefready-theme', next ? 'dark' : 'light')
+    } catch {
+      // ignore storage errors
+    }
+  }
   const [mode, setMode] = useState<AnalysisMode>('deterministic')
   const [industryOverride, setIndustryOverride] = useState<IndustryId | 'auto'>('auto')
   const [industryOptions, setIndustryOptions] = useState<Array<{ id: IndustryId; name: string }>>([])
@@ -1721,7 +1739,7 @@ export function WorkspaceShell() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setDarkMode((d) => !d)}
+              onClick={toggleTheme}
               aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
               title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
               className="inline-flex size-8 items-center justify-center rounded-md border border-border bg-card text-foreground hover:bg-accent"
