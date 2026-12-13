@@ -17,7 +17,39 @@ export interface ReportOptions {
   studioName?: string
 }
 
-export function generateProjectPdf(params: {
+async function loadFontBase64(url: string): Promise<string | null> {
+  try {
+    if (typeof window === 'undefined') return null
+    const res = await fetch(url)
+    if (!res.ok) return null
+    const buf = await res.arrayBuffer()
+    const bytes = new Uint8Array(buf)
+    let binary = ''
+    for (let i = 0; i < bytes.length; i += 8192) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + 8192))
+    }
+    return btoa(binary)
+  } catch {
+    return null
+  }
+}
+
+async function registerUnicodeFont(doc: jsPDF): Promise<string> {
+  const [reg, bold] = await Promise.all([
+    loadFontBase64('/fonts/NotoSans-Regular.ttf'),
+    loadFontBase64('/fonts/NotoSans-Bold.ttf'),
+  ])
+  if (!reg) return 'helvetica'
+  doc.addFileToVFS('NotoSans-Regular.ttf', reg)
+  doc.addFont('NotoSans-Regular.ttf', 'NotoSans', 'normal')
+  if (bold) {
+    doc.addFileToVFS('NotoSans-Bold.ttf', bold)
+    doc.addFont('NotoSans-Bold.ttf', 'NotoSans', 'bold')
+  }
+  return 'NotoSans'
+}
+
+export async function generateProjectPdf(params: {
   reportType: ReportType
   analysis: AnalyzeResponse
   projectMeta: ProjectMetadata
@@ -25,9 +57,10 @@ export function generateProjectPdf(params: {
   selectedQuestions: ClarificationQuestion[]
   clarificationLog: ClarificationLogEntry[]
   options: ReportOptions
-}): void {
+}): Promise<void> {
   const { reportType, analysis, projectMeta, deliverables, selectedQuestions, clarificationLog, options } = params
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
+  const fontFamily = await registerUnicodeFont(doc)
   const pageWidth = doc.internal.pageSize.getWidth()
   const pageHeight = doc.internal.pageSize.getHeight()
   const margin = 16
@@ -45,17 +78,17 @@ export function generateProjectPdf(params: {
   doc.setFillColor(11, 31, 58) // #0B1F3A
   doc.rect(0, 0, pageWidth, 32, 'F')
   doc.setTextColor(255, 255, 255)
-  doc.setFont('helvetica', 'bold')
+  doc.setFont(fontFamily, 'bold')
   doc.setFontSize(10)
   doc.text('BRIEFREADY', margin, 11)
-  doc.setFont('helvetica', 'normal')
+  doc.setFont(fontFamily, 'normal')
   doc.setFontSize(9)
   doc.text(docLabels[reportType], pageWidth - margin, 11, { align: 'right' })
 
-  doc.setFont('helvetica', 'bold')
+  doc.setFont(fontFamily, 'bold')
   doc.setFontSize(16)
   doc.text(projectMeta.name, margin, 21)
-  doc.setFont('helvetica', 'normal')
+  doc.setFont(fontFamily, 'normal')
   doc.setFontSize(9)
   doc.text(`${projectMeta.createdAt}  ·  v${projectMeta.version}`, margin, 27)
 
@@ -70,7 +103,7 @@ export function generateProjectPdf(params: {
 
   const addHeading = (title: string) => {
     ensureSpace(14)
-    doc.setFont('helvetica', 'bold')
+    doc.setFont(fontFamily, 'bold')
     doc.setFontSize(11)
     doc.setTextColor(11, 31, 58)
     doc.text(title, margin, y)
@@ -189,7 +222,7 @@ export function generateProjectPdf(params: {
   const pageCount = doc.getNumberOfPages()
   for (let i = 1; i <= pageCount; i++) {
     doc.setPage(i)
-    doc.setFont('helvetica', 'normal')
+    doc.setFont(fontFamily, 'normal')
     doc.setFontSize(8)
     doc.setTextColor(148, 163, 184)
     doc.text(`BriefReady · ${projectMeta.name}`, margin, pageHeight - 8)
