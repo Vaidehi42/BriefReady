@@ -7,7 +7,7 @@
   const BR = (globalThis.BR = globalThis.BR || {});
 
   const DELIVERABLES = [
-    { re: /\b(?:e-?commerce\s+(?:web\s?)?(?:site|store|shop|website)|online\s+(?:store|shop)|web\s?shop)\b/gi, label: 'E-commerce store', type: 'web' },
+    { re: /\b(?:e-?commerce(?:\s+(?:web\s?)?(?:site|store|shop|website))?|online\s+(?:store|shop)|web\s?shop)\b/gi, label: 'E-commerce store', type: 'web' },
     { re: /\bportfolio\s+(?:web\s?site|site)\b/gi, label: 'Portfolio website', type: 'web' },
     { re: /\blanding\s+pages?\b/gi, label: 'Landing page', type: 'web' },
     { re: /\b(?:web\s?app(?:lication)?|web[- ]based\s+(?:app|tool|platform|system)|saas|portal)\b/gi, label: 'Web application', type: 'app' },

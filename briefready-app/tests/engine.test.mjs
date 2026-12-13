@@ -255,3 +255,14 @@ test('payment terms and deadline contradiction checks with negative case', () =>
   const clean = pipeline.analyze('Customers pay a 30% deposit. We need the site in 2 weeks.')
   assert.equal(clean.contradictions.length, 0)
 })
+
+test('bare e-commerce negation and explicit deadline contradiction with negative case', () => {
+  const neg = pipeline.analyze("We won't need e-commerce.")
+  assert.equal(neg.items.some((i) => i.status === 'Confirmed' && i.text === 'Not wanted: E-commerce store'), true)
+
+  const dl = pipeline.analyze('The deadline is 2 weeks, but take 3 months if needed.')
+  assert.equal(dl.contradictions.some((c) => c.topic === 'Deadline'), true)
+
+  const clean = pipeline.analyze('The deadline is 2 weeks.')
+  assert.equal(clean.contradictions.length, 0)
+})

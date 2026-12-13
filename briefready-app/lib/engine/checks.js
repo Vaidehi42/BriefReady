@@ -237,7 +237,7 @@
       );
     }
 
-    const reDeadline = /\b(?:in|within|by|deadline(?:\s+is)?|launch\s+by)\s+(\d{1,3}\s+(?:days?|weeks?|months?)|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2})\b/gi;
+    const reDeadline = /\b(?:in|within|by|take|takes|taking|deadline(?:\s+is)?|launch\s+by)\s+(\d{1,3}\s+(?:days?|weeks?|months?)|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2})\b/gi;
     const deadlineHits = [];
     let dm;
     while ((dm = reDeadline.exec(ctx.text)) !== null) {
