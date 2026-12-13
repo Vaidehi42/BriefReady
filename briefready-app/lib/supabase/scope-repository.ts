@@ -22,7 +22,12 @@ export interface SavedScopeComparison {
 }
 
 export async function loadScopeComparisons(projectId: string): Promise<SavedScopeComparison[]> {
-  if (!isSupabaseConfigured()) return []
+  if (!isSupabaseConfigured()) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('Supabase is not configured.')
+    }
+    return []
+  }
   const supabase = getSupabaseClient()
   const { data, error } = await (supabase as any)
     .from('scope_comparisons')

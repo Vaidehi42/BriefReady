@@ -95,6 +95,7 @@ import {
   saveCloudProject,
 } from '@/lib/supabase/project-repository'
 import type { ProjectVersionRow } from '@/lib/supabase/database.types'
+import { isSupabaseConfigured } from '@/lib/supabase/client'
 import { segmentSource } from '@/lib/highlight'
 import { STATUS_META, STATUS_ORDER } from '@/lib/status'
 import { cn } from '@/lib/utils'
@@ -1827,6 +1828,11 @@ export function WorkspaceShell() {
         <div className="flex flex-1 flex-col gap-5 p-4 md:p-6 lg:flex-row lg:items-start">
           {/* Centre Region — Main Workspace */}
           <main className="flex min-w-0 flex-1 flex-col gap-5">
+            {!isSupabaseConfigured() && (
+              <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs font-medium text-amber-800 dark:text-amber-200">
+                Saving locally only; nothing is stored in a database.
+              </div>
+            )}
             {loading ? (
               <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-border bg-card py-20 text-center">
                 <Loader2 className="size-6 animate-spin text-[#3B5BDB]" aria-hidden="true" />

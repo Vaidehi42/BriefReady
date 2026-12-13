@@ -229,7 +229,12 @@ export async function revokeClientInvitation(invitationId: string): Promise<void
 }
 
 export async function loadClientSharedProjects(): Promise<PublishedBrief[]> {
-  if (!isSupabaseConfigured()) return []
+  if (!isSupabaseConfigured()) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('Supabase is not configured.')
+    }
+    return []
+  }
   const supabase = getSupabaseClient()
   const { data: authData, error: authError } = await supabase.auth.getUser()
   if (authError || !authData.user) throw new Error(authError?.message ?? 'Authentication required')
