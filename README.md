@@ -102,7 +102,6 @@ Check the backend at `http://localhost:3000/api/health`.
 
 ## Current Implementation Status & Limitations
 - **Working:** Offline in-browser analysis, server-side Smart Analysis via `/api/analyze` (Gemini + Evidence Gate), `/api/assist` chat, `/api/health`, Evidence Explorer, Verification Gate, Clarification Questions, Editable Brief, Deliverables Checklist, Scope Changes, A4 PDF Export, Client Communication Studio, BriefAssist, and Demo My Projects / Profile UI.
-- **Demo / Pending:** Authentication (`/login`, `/register`) and multi-user project persistence use a client-side demo session adapter; production database and OAuth are not yet connected.
 
 ## AI and tools used
 
