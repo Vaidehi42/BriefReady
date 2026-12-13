@@ -7,7 +7,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test tests/engine.test.mjs"
+    "test": "node --import tsx --test tests/engine.test.mjs tests/scope-comparison.test.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",
@@ -36,6 +36,7 @@
     "@types/three": "^0.187.0",
     "postcss": "^8.5",
     "tailwindcss": "^4.3.3",
+    "tsx": "^4.23.16",
     "typescript": "5.7.3"
   }
 }

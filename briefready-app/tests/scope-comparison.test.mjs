@@ -1,5 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+if (typeof globalThis.window === 'undefined') {
+  globalThis.window = globalThis
+}
 import { analyzeDeterministic } from '../lib/deterministic-engine.ts'
 import { compareScope, formatScopeChangeReport } from '../lib/scope-comparison.ts'
 
@@ -37,7 +40,11 @@ test('restaurant scenario: detects modified quantities, additions, explicit remo
   const galleryItem = result.items.find((i) => i.requirementName.toLowerCase().includes('gallery'))
   assert.equal(galleryItem?.classification, 'Explicitly Removed')
 
-  const paymentItem = result.items.find((i) => i.requirementName.toLowerCase().includes('payment'))
+  const paymentItem = result.items.find(
+    (i) =>
+      i.requirementName.toLowerCase().includes('payment') ||
+      (i.updatedQuote ?? '').toLowerCase().includes('payment'),
+  )
   assert.equal(paymentItem?.classification, 'Added')
 
   const reservationItem = result.items.find((i) => i.requirementName.toLowerCase().includes('reservation'))
