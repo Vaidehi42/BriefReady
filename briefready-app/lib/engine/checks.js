@@ -237,22 +237,53 @@
       );
     }
 
-    const reDeadline = /\b(?:in|within|by|take|takes|taking|deadline(?:\s+is)?|launch\s+by)\s+(\d{1,3}\s+(?:days?|weeks?|months?)|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2})\b/gi;
+    const NUM_MAP = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, fourteen: 14, thirty: 30 };
+    const UNIT_DAYS = { hour: 1 / 24, hours: 1 / 24, day: 1, days: 1, week: 7, weeks: 7, month: 30, months: 30 };
+    const toDays = (tok, unit) => {
+      const n = /^\d+$/.test(tok) ? Number(tok) : (NUM_MAP[tok.toLowerCase()] ?? NaN);
+      const mult = UNIT_DAYS[unit.toLowerCase()] ?? 1;
+      return n * mult;
+    };
+    const numTok = '(\\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fourteen|thirty)';
+    const reDeadline = new RegExp(
+      '\\b(in|within|by|take|takes|taking|deadline(?:\\s+is)?|launch\\s+by)\\s+(?:exactly\\s+(?:in\\s+)?)?(?:' +
+        numTok + '(?:\\s*(?:-|–|to)\\s*' + numTok + ')?\\s+(hours?|days?|weeks?|months?))\\b',
+      'gi',
+    );
     const deadlineHits = [];
     let dm;
     while ((dm = reDeadline.exec(ctx.text)) !== null) {
-      const norm = dm[1].toLowerCase().replace(/\s+/g, ' ').trim();
-      if (!deadlineHits.some((h) => h.norm === norm)) {
-        deadlineHits.push({ norm, s: dm.index, e: dm.index + dm[0].length });
-      }
+      const qual = dm[1].toLowerCase();
+      const a = dm[2], b = dm[3], unit = dm[4];
+      const minD = toDays(a, unit);
+      const maxD = b ? toDays(b, unit) : minD;
+      const isUpperBound = qual === 'within' || qual === 'no later than';
+      const rangeMin = isUpperBound && !b ? 0 : minD;
+      const rangeMax = maxD;
+      const rawBefore = ctx.text.slice(Math.max(0, dm.index - 32), dm.index).toLowerCase();
+      const cut = Math.max(rawBefore.lastIndexOf('.'), rawBefore.lastIndexOf(';'), rawBefore.lastIndexOf('\n'));
+      const before = cut >= 0 ? rawBefore.slice(cut + 1) : rawBefore;
+      const milestoneMatch = /\b(design|development|dev|frontend|backend|testing|qa|mvp|prototype)\b/.exec(before);
+      const milestone = milestoneMatch ? milestoneMatch[1] : 'general';
+      deadlineHits.push({ s: dm.index, e: dm.index + dm[0].length, min: rangeMin, max: rangeMax, milestone });
     }
     if (deadlineHits.length > 1) {
-      add(
-        'Deadline',
-        { s: deadlineHits[0].s, e: deadlineHits[0].e },
-        { s: deadlineHits[1].s, e: deadlineHits[1].e },
-        'The request gives two different deadlines ("' + ctx.text.slice(deadlineHits[0].s, deadlineHits[0].e) + '" and "' + ctx.text.slice(deadlineHits[1].s, deadlineHits[1].e) + '"). Which one is the target?',
-      );
+      outerDl: for (let i = 0; i < deadlineHits.length; i++) {
+        for (let j = i + 1; j < deadlineHits.length; j++) {
+          const a = deadlineHits[i], b = deadlineHits[j];
+          if (a.milestone !== 'general' && b.milestone !== 'general' && a.milestone !== b.milestone) continue;
+          const overlaps = Math.max(a.min, b.min) <= Math.min(a.max, b.max);
+          if (!overlaps) {
+            add(
+              'Deadline',
+              { s: a.s, e: a.e },
+              { s: b.s, e: b.e },
+              'The request gives two different deadlines ("' + ctx.text.slice(a.s, a.e) + '" and "' + ctx.text.slice(b.s, b.e) + '"). Which one is the target?',
+            );
+            break outerDl;
+          }
+        }
+      }
     }
 
     if (BR.industry) BR.industry.addContradictions(ctx, downgrade);

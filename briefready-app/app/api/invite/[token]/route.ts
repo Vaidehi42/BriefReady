@@ -96,7 +96,26 @@ export async function POST(
 
   if (error) {
     console.error('[api/invite] submit_client_portal_action error:', error.message)
-    return NextResponse.json({ error: 'Unable to submit.' }, { status: 400 })
+    const msg = error.message || ''
+    if (/already reviewed/i.test(msg)) {
+      return NextResponse.json({ error: 'You have already submitted a review using this invitation.' }, { status: 409 })
+    }
+    if (/submission limit/i.test(msg)) {
+      return NextResponse.json({ error: 'The submission limit for this invitation has been reached.' }, { status: 429 })
+    }
+    if (/superseded/i.test(msg)) {
+      return NextResponse.json({ error: 'This brief has been updated. Please request a new invitation.' }, { status: 410 })
+    }
+    if (/expired/i.test(msg)) {
+      return NextResponse.json({ error: 'This invitation has expired.' }, { status: 410 })
+    }
+    if (/revoked/i.test(msg)) {
+      return NextResponse.json({ error: 'This invitation is no longer active.' }, { status: 410 })
+    }
+    if (/required|invalid|exceeds|unsupported/i.test(msg)) {
+      return NextResponse.json({ error: 'Please check your submission and try again.' }, { status: 400 })
+    }
+    return NextResponse.json({ error: 'Unable to submit right now. Please try again.' }, { status: 500 })
   }
 
   return NextResponse.json(data, { status: 201 })

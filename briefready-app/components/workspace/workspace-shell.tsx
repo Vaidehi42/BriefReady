@@ -1828,9 +1828,9 @@ export function WorkspaceShell() {
         <div className="flex flex-1 flex-col gap-5 p-4 md:p-6 lg:flex-row lg:items-start">
           {/* Centre Region — Main Workspace */}
           <main className="flex min-w-0 flex-1 flex-col gap-5">
-            {!isSupabaseConfigured() && (
+            {(session.isDemo || !isSupabaseConfigured()) && (
               <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs font-medium text-amber-800 dark:text-amber-200">
-                Saving locally only; nothing is stored in a database.
+                Local Demo Mode — Your changes are saved on this device only and will not sync across devices.
               </div>
             )}
             {loading ? (

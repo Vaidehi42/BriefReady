@@ -266,3 +266,12 @@ test('bare e-commerce negation and explicit deadline contradiction with negative
   const clean = pipeline.analyze('The deadline is 2 weeks.')
   assert.equal(clean.contradictions.length, 0)
 })
+
+test('normalized deadline comparisons avoid false contradictions', () => {
+  assert.equal(pipeline.analyze('In 2 weeks. Within 14 days.').contradictions.some((c) => c.topic === 'Deadline'), false)
+  assert.equal(pipeline.analyze('Within 7 days. Within one week.').contradictions.some((c) => c.topic === 'Deadline'), false)
+  assert.equal(pipeline.analyze('Delivery in 14 days. Delivery in 2 weeks.').contradictions.some((c) => c.topic === 'Deadline'), false)
+  assert.equal(pipeline.analyze('Final delivery exactly in 2 weeks. Final delivery exactly in 4 weeks.').contradictions.some((c) => c.topic === 'Deadline'), true)
+  assert.equal(pipeline.analyze('Design in 1 week. Development in 3 weeks.').contradictions.some((c) => c.topic === 'Deadline'), false)
+  assert.equal(pipeline.analyze('Delivery within 2 weeks. Delivery within 10\u201314 days.').contradictions.some((c) => c.topic === 'Deadline'), false)
+})

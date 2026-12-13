@@ -42,6 +42,7 @@ async function registerUnicodeFont(doc: jsPDF): Promise<string> {
   if (!reg) return 'helvetica'
   doc.addFileToVFS('NotoSans-Regular.ttf', reg)
   doc.addFont('NotoSans-Regular.ttf', 'NotoSans', 'normal')
+  doc.addFont('NotoSans-Regular.ttf', 'NotoSans', 'italic')
   if (bold) {
     doc.addFileToVFS('NotoSans-Bold.ttf', bold)
     doc.addFont('NotoSans-Bold.ttf', 'NotoSans', 'bold')
@@ -114,7 +115,7 @@ export async function generateProjectPdf(params: {
   }
 
   const addParagraph = (text: string, color: [number, number, number] = [24, 33, 47], italic = false) => {
-    doc.setFont('helvetica', italic ? 'italic' : 'normal')
+    doc.setFont(fontFamily, italic ? 'italic' : 'normal')
     doc.setFontSize(9.5)
     doc.setTextColor(color[0], color[1], color[2])
     const lines = doc.splitTextToSize(text, maxWidth) as string[]

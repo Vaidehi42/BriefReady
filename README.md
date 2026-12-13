@@ -107,9 +107,9 @@ Check the backend at `http://localhost:3000/api/health`.
 ## AI and tools used
 
 - **Gemini (runtime):** proposes requirement candidates; the Evidence Gate verifies them. Model: `gemini-3.5-flash-lite`
-- **Antigravity:** AI coding assistant used for [TODO: what it was used for]
-- [TODO: any other AI tool, such as v0, ChatGPT, Claude, Copilot, or "none"]
-- **Libraries and templates:** Next.js, shadcn/ui, Supabase, jsPDF, three.js / react-three-fiber, and any starter or boilerplate we began from [TODO: name it]
+- **Antigravity:** Used for AI-assisted code generation, frontend and backend implementation, Supabase integration, debugging, code refactoring, feature enhancements, test generation, and resolving build and deployment issues under team supervision.
+- **Other AI tools:** ChatGPT, Claude, GitHub Copilot, v0 by Vercel
+- **Libraries and templates:** Next.js, shadcn/ui, Supabase, jsPDF, three.js / react-three-fiber. Starter template / boilerplate: None. BriefReady was developed from scratch by our team using Next.js, open-source libraries, and AI-assisted development tools.
 
 ## Architecture & Persistence
 
