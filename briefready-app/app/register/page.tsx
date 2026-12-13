@@ -136,7 +136,7 @@ export default function RegisterPage() {
           <button
             type="button"
             onClick={() => {
-              router.push('/workspace?demo=1')
+              router.push('/projects?demo=1')
             }}
             className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-[#1D4ED8] text-xs font-medium text-white hover:bg-[#1E40AF]"
           >

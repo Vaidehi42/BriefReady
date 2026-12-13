@@ -407,7 +407,7 @@ export function WorkspaceShell() {
   const [industryOptions, setIndustryOptions] = useState<Array<{ id: IndustryId; name: string }>>([])
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
-  const [sourceOpen, setSourceOpen] = useState(true)
+  const [sourceOpen, setSourceOpen] = useState(false)
   const [assistOpen, setAssistOpen] = useState(false)
   const [assistPrompt, setAssistPrompt] = useState<string | null>(null)
   const [isEditingRequest, setIsEditingRequest] = useState(false)
@@ -744,6 +744,20 @@ export function WorkspaceShell() {
           return
         }
         await loadSample('deterministic', activeSession.user.id, activeSession.isDemo)
+        const demoParams = new URLSearchParams(window.location.search)
+        const demoTab = demoParams.get('tab')
+        const demoProject = demoParams.get('project')
+        const VALID_DEMO_TABS: WorkflowTab[] = [
+          'projects', 'new-analysis', 'overview', 'requirements', 'evidence',
+          'verification', 'questions', 'client-collaboration', 'brief',
+          'deliverables', 'readiness', 'scope-changes', 'communication',
+          'exports', 'history', 'profile', 'preferences', 'account',
+        ]
+        if (demoTab && (VALID_DEMO_TABS as string[]).includes(demoTab)) {
+          setTab(demoTab as WorkflowTab)
+        } else if (demoProject) {
+          setTab('overview')
+        }
       } catch (initError) {
         initializedSessionRef.current = null
         setError(initError instanceof Error ? initError.message : 'Unable to load your BriefReady workspace.')
@@ -1312,7 +1326,11 @@ export function WorkspaceShell() {
                     <li key={item.id}>
                       <button
                         type="button"
-                        onClick={() => selectTab(item.id)}
+                        onClick={() =>
+                          item.id === 'projects'
+                            ? router.push(session.isDemo ? '/projects?demo=1' : '/projects')
+                            : selectTab(item.id)
+                        }
                         title={collapsed ? item.label : undefined}
                         aria-current={active ? 'page' : undefined}
                         className={cn(

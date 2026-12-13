@@ -5,10 +5,13 @@ import { useRouter } from 'next/navigation'
 import { FolderKanban, Loader2, LogOut, Plus, Settings, AlertCircle } from 'lucide-react'
 import { Logo } from '@/components/brand/logo'
 import { useAuth } from '@/components/auth/auth-provider'
-import { signOut } from '@/lib/auth-service'
+import { getDemoSession, signOut, signOutDemo } from '@/lib/auth-service'
+import { getDeterministicSample } from '@/lib/deterministic-engine'
+import { listProjects, upsertSampleProject } from '@/lib/project-service'
+import type { Project } from '@/lib/models'
 import { loadCloudProjects } from '@/lib/supabase/project-repository'
 
-type CloudProject = Awaited<ReturnType<typeof loadCloudProjects>>[number]
+type CloudProject = Awaited<ReturnType<typeof loadCloudProjects>>[number] | Project
 
 const TILE_PASTELS = [
   'bg-[#EFF6FF] border-[#BFDBFE] text-[#1E3A8A]',
@@ -28,6 +31,7 @@ function getInitials(name: string): string {
 export function ProjectSelectionScreen() {
   const router = useRouter()
   const auth = useAuth()
+  const [isDemo, setIsDemo] = useState<boolean | null>(null)
   const [projects, setProjects] = useState<CloudProject[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -35,6 +39,30 @@ export function ProjectSelectionScreen() {
   const menuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
+    setIsDemo(new URLSearchParams(window.location.search).get('demo') === '1')
+  }, [])
+
+  useEffect(() => {
+    if (isDemo === null) return
+    if (isDemo) {
+      const demoSession = getDemoSession()
+      const sample = getDeterministicSample()
+      upsertSampleProject({
+        ownerId: demoSession.user.id,
+        analysis: sample,
+        readinessLabel: 'Clarification required',
+        deliverables: sample.deliverables_checklist.map((label) => ({
+          label,
+          checked: false,
+          source: 'confirmed' as const,
+        })),
+      })
+      setProjects(listProjects(demoSession.user.id, false))
+      setError(null)
+      setLoading(false)
+      return
+    }
+
     if (auth.loading) return
     if (!auth.session) {
       router.replace('/login')
@@ -60,7 +88,7 @@ export function ProjectSelectionScreen() {
     return () => {
       active = false
     }
-  }, [auth.loading, auth.session, router])
+  }, [isDemo, auth.loading, auth.session, router])
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -72,16 +100,22 @@ export function ProjectSelectionScreen() {
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
-  const firstName = auth.session?.user.name?.trim().split(/\s+/)[0] || 'there'
-  const userInitials = getInitials(auth.session?.user.name || 'User')
+  const activeSession = isDemo ? getDemoSession() : auth.session
+  const firstName = activeSession?.user.name?.trim().split(/\s+/)[0] || 'there'
+  const userInitials = getInitials(activeSession?.user.name || 'User')
 
   const handleSignOut = async () => {
     setMenuOpen(false)
+    if (isDemo) {
+      signOutDemo()
+      router.replace('/login')
+      return
+    }
     await signOut()
     router.replace('/login')
   }
 
-  if (auth.loading || (!auth.session && !error)) {
+  if (isDemo === null || (!isDemo && (auth.loading || (!auth.session && !error)))) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-white text-[#0F172A]">
         <Loader2 className="size-7 animate-spin text-[#1D4ED8]" aria-hidden="true" />
@@ -110,14 +144,14 @@ export function ProjectSelectionScreen() {
           {menuOpen && (
             <div className="absolute right-0 z-30 mt-2 w-60 rounded-xl border border-[#E2E8F0] bg-white p-1.5 shadow-lg">
               <div className="border-b border-[#F1F5F9] px-3 py-2.5">
-                <p className="truncate text-sm font-semibold text-[#0F172A]">{auth.session?.user.name}</p>
-                <p className="truncate text-xs text-[#64748B]">{auth.session?.user.email}</p>
+                <p className="truncate text-sm font-semibold text-[#0F172A]">{activeSession?.user.name}</p>
+                <p className="truncate text-xs text-[#64748B]">{activeSession?.user.email}</p>
               </div>
               <button
                 type="button"
                 onClick={() => {
                   setMenuOpen(false)
-                  router.push('/workspace?tab=profile')
+                  router.push(isDemo ? '/workspace?demo=1&tab=profile' : '/workspace?tab=profile')
                 }}
                 className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-[#334155] transition hover:bg-[#F8FAFC] hover:text-[#0F172A]"
               >
@@ -172,7 +206,7 @@ export function ProjectSelectionScreen() {
             </p>
             <button
               type="button"
-              onClick={() => router.push('/workspace?tab=new-analysis')}
+              onClick={() => router.push(isDemo ? '/workspace?demo=1&tab=new-analysis' : '/workspace?tab=new-analysis')}
               className="group flex size-48 flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-[#93C5FD] bg-[#EFF6FF]/60 p-5 text-center transition duration-200 hover:-translate-y-1 hover:border-[#1D4ED8] hover:bg-[#EFF6FF] hover:shadow-md"
             >
               <span className="flex size-12 items-center justify-center rounded-full bg-[#0B1F3A] text-white transition group-hover:bg-[#1D4ED8]">
@@ -189,7 +223,7 @@ export function ProjectSelectionScreen() {
                 <button
                   key={project.id}
                   type="button"
-                  onClick={() => router.push(`/workspace?project=${encodeURIComponent(project.id)}`)}
+                  onClick={() => router.push(isDemo ? `/workspace?demo=1&project=${encodeURIComponent(project.id)}` : `/workspace?project=${encodeURIComponent(project.id)}`)}
                   className="group flex w-44 flex-col items-center text-center focus:outline-none sm:w-48"
                 >
                   <div
@@ -215,7 +249,7 @@ export function ProjectSelectionScreen() {
             {/* New Project Tile */}
             <button
               type="button"
-              onClick={() => router.push('/workspace?tab=new-analysis')}
+              onClick={() => router.push(isDemo ? '/workspace?demo=1&tab=new-analysis' : '/workspace?tab=new-analysis')}
               className="group flex w-44 flex-col items-center text-center focus:outline-none sm:w-48"
             >
               <div className="flex size-44 flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-4 transition duration-200 group-hover:-translate-y-1 group-hover:border-[#1D4ED8] group-hover:bg-[#EFF6FF] group-hover:shadow-md group-focus-visible:ring-2 group-focus-visible:ring-[#1D4ED8] sm:size-48">
@@ -237,7 +271,7 @@ export function ProjectSelectionScreen() {
           <div className="mt-12">
             <button
               type="button"
-              onClick={() => router.push('/workspace?tab=projects')}
+              onClick={() => router.push(isDemo ? '/workspace?demo=1&tab=projects' : '/workspace?tab=projects')}
               className="inline-flex items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-medium text-[#475569] transition hover:border-[#CBD5E1] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
             >
               <FolderKanban className="size-3.5" aria-hidden="true" />

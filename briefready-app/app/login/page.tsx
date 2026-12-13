@@ -45,7 +45,7 @@ export default function LoginPage() {
   }
 
   const enterDemo = () => {
-    router.push('/workspace?demo=1')
+    router.push('/projects?demo=1')
   }
 
   return (
