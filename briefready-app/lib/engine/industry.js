@@ -82,12 +82,23 @@
     return getPack(id).name;
   }
 
+  function negatedAt(text, start) {
+    const window = text.slice(Math.max(0, start - 42), start);
+    const cut = Math.max(window.lastIndexOf('.'), window.lastIndexOf(';'), window.lastIndexOf('\n'));
+    const clause = cut >= 0 ? window.slice(cut + 1) : window;
+    return BR.vocab.NEGATION_BEFORE.test(clause);
+  }
+
+  function firstPositive(patterns, text) {
+    return matches(patterns, text).find((m) => !negatedAt(text, m.start));
+  }
+
   function extract(ctx) {
     const packs = activePacks(ctx.industry);
     packs.forEach((pack) => {
-      const primarySignal = matches(pack.detection.strong, ctx.text)[0]
-        || matches(pack.detection.deliverables, ctx.text)[0]
-        || matches(pack.detection.objectives, ctx.text)[0];
+      const primarySignal = firstPositive(pack.detection.strong, ctx.text)
+        || firstPositive(pack.detection.deliverables, ctx.text)
+        || firstPositive(pack.detection.objectives, ctx.text);
       if (
         pack.deliverable_label &&
         primarySignal &&
@@ -108,7 +119,7 @@
       }
 
       pack.extractions.forEach((rule) => {
-        const hit = matches(rule.patterns, ctx.text)[0];
+        const hit = firstPositive(rule.patterns, ctx.text);
         if (!hit) return;
         const key = 'industry:' + pack.id + ':' + rule.id;
         if (ctx.hasKey(key)) return;

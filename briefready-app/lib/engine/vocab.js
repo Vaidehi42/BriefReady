@@ -52,7 +52,7 @@
     { re: /\bfaq\b/gi, label: 'FAQ' }
   ];
 
-  const NEGATION_BEFORE = /\b(?:no|not|without|don'?t\s+(?:need|want)|do\s+not\s+(?:need|want)|doesn'?t\s+need|exclude|excluding|skip|avoid|never|nothing\s+like)\b[^.;,\n]{0,28}$/i;
+  const NEGATION_BEFORE = /\b(?:no|not|without|never|exclude|excluding|skip|avoid|drop|omit|forget|(?:don|doesn|didn|won|wouldn|shouldn|couldn|mustn|isn|aren)'?t|can'?t|(?:do(?:es)?|will|would|should|could|can|must)\s+not|cannot|leave\s+out|rule\s+out|instead\s+of|rather\s+than|nothing\s+like)\b[^.;,\n]{0,28}$/i;
 
   const TECH = [
     'WordPress', 'WooCommerce', 'Shopify', 'Wix', 'Squarespace', 'Webflow', 'Magento', 'Drupal', 'Joomla',

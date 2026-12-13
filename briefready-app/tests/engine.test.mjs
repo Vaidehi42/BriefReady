@@ -199,3 +199,19 @@ test('built-in sample runs', () => {
   const r = sample.run()
   assert.ok(r.items.length > 0)
 })
+
+test('negated deliverables and contractions are not confirmed as wanted features', () => {
+  const r1 = pipeline.analyze("Don't build a blog.")
+  assert.equal(r1.items.some((i) => i.status === 'Confirmed' && i.text === 'Blog'), false)
+  assert.equal(r1.items.some((i) => i.status === 'Confirmed' && i.text === 'Not wanted: Blog'), true)
+
+  const r2 = pipeline.analyze('Skip the online store; build a portfolio website.')
+  assert.equal(r2.items.some((i) => i.status === 'Confirmed' && i.text === 'E-commerce store'), false)
+
+  const r3 = pipeline.analyze("We won't need e-commerce.")
+  assert.equal(r3.items.some((i) => i.status === 'Confirmed' && i.text === 'E-commerce store'), false)
+
+  const r4 = pipeline.analyze('We don\u2019t want a blog.')
+  assert.equal(r4.items.some((i) => i.status === 'Confirmed' && i.text === 'Blog'), false)
+  assert.equal(r4.items.some((i) => i.status === 'Confirmed' && i.text === 'Not wanted: Blog'), true)
+})
