@@ -1,6 +1,7 @@
 import { createHash } from 'crypto'
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { checkRateLimit } from '@/server/rate-limit'
 
 function getServerAnonClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()
@@ -46,6 +47,14 @@ export async function POST(
   req: Request,
   context: { params: Promise<{ token: string }> },
 ) {
+  const rl = checkRateLimit(req, 'invite', 30, 60_000)
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `Too many requests. Please try again in ${rl.retryAfterSec}s.` },
+      { status: 429 },
+    )
+  }
+
   const { token } = await context.params
   if (!token || token.length < 16) {
     return NextResponse.json({ error: 'Invalid invitation link.' }, { status: 400 })
@@ -56,14 +65,27 @@ export async function POST(
     return NextResponse.json({ error: 'Supabase is not configured.' }, { status: 503 })
   }
 
-  let body: Record<string, any>
+  let body: Record<string, unknown>
   try {
-    body = (await req.json()) as Record<string, any>
+    const raw = await req.json()
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return NextResponse.json({ error: 'Invalid request body.' }, { status: 400 })
+    }
+    body = raw as Record<string, unknown>
   } catch {
     return NextResponse.json({ error: 'Invalid request body.' }, { status: 400 })
   }
 
-  const action = body.action || 'answer'
+  for (const field of ['answerText', 'comment', 'description'] as const) {
+    if (typeof body[field] === 'string' && (body[field] as string).length > 2000) {
+      return NextResponse.json({ error: `${field} exceeds maximum length of 2000 characters.` }, { status: 400 })
+    }
+  }
+  if (typeof body.title === 'string' && body.title.length > 200) {
+    return NextResponse.json({ error: 'title exceeds maximum length of 200 characters.' }, { status: 400 })
+  }
+
+  const action = typeof body.action === 'string' ? body.action : 'answer'
   const tokenHash = hashToken(token)
 
   const { data, error } = await supabase.rpc('submit_client_portal_action', {
@@ -73,7 +95,8 @@ export async function POST(
   })
 
   if (error) {
-    return NextResponse.json({ error: error.message || 'Unable to submit.' }, { status: 400 })
+    console.error('[api/invite] submit_client_portal_action error:', error.message)
+    return NextResponse.json({ error: 'Unable to submit.' }, { status: 400 })
   }
 
   return NextResponse.json(data, { status: 201 })

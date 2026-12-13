@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { GeminiError, generateText } from '@/server/gemini'
+import { checkRateLimit } from '@/server/rate-limit'
 
 // BriefAssist AI chat fallback (replaces the old FastAPI `POST /assist`).
 // Runs server-side so GEMINI_API_KEY never reaches the browser.
@@ -8,9 +9,21 @@ import { GeminiError, generateText } from '@/server/gemini'
 // Response body: { answer: string, mode: 'ai' }
 
 export async function POST(request: Request) {
+  const rl = checkRateLimit(request, 'assist', 10, 60_000)
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { detail: `Too many requests. Please try again in ${rl.retryAfterSec}s.` },
+      { status: 429 },
+    )
+  }
+
   let body: { question?: string; context?: Record<string, unknown> }
   try {
-    body = await request.json()
+    const raw = await request.json()
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return NextResponse.json({ detail: 'Invalid request body.' }, { status: 400 })
+    }
+    body = raw as { question?: string; context?: Record<string, unknown> }
   } catch {
     return NextResponse.json({ detail: 'Invalid request body.' }, { status: 400 })
   }

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { runAnalysis, type AnalysisModeRequest } from '@/server/analysis'
 import { getEngine } from '@/server/engine'
 import { GeminiError } from '@/server/gemini'
+import { checkRateLimit } from '@/server/rate-limit'
 import type { IndustryId } from '@/lib/api'
 
 // POST /api/analyze
@@ -11,9 +12,21 @@ import type { IndustryId } from '@/lib/api'
 const MAX_INPUT_CHARS = 4000
 
 export async function POST(request: Request) {
+  const rl = checkRateLimit(request, 'analyze', 10, 60_000)
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { detail: `Too many requests. Please try again in ${rl.retryAfterSec}s.` },
+      { status: 429 },
+    )
+  }
+
   let body: { text?: unknown; mode?: unknown; industry_override?: unknown }
   try {
-    body = await request.json()
+    const raw = await request.json()
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return NextResponse.json({ detail: 'Invalid request body.' }, { status: 400 })
+    }
+    body = raw as { text?: unknown; mode?: unknown; industry_override?: unknown }
   } catch {
     return NextResponse.json({ detail: 'Invalid request body.' }, { status: 400 })
   }
