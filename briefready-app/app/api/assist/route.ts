@@ -30,6 +30,7 @@ export async function POST(request: Request) {
     })
     return NextResponse.json({ answer: answer.trim(), mode: 'ai' as const })
   } catch (err) {
+    console.error('[assist] Gemini failed:', err instanceof Error ? err.message : err)
     const status = err instanceof GeminiError ? err.status : 503
     return NextResponse.json({ detail: 'AI assistant unavailable right now. Use offline mode.' }, { status })
   }

@@ -90,7 +90,8 @@ export function BriefAssist({
         ...prev,
         { id: `a-${Date.now() + 1}`, role: 'assistant', text: res.answer, mode: 'ai' },
       ])
-    } catch {
+    } catch (e) {
+      console.error('BriefAssist AI call failed:', e)
       setMessages((prev) => [
         ...prev,
         {
