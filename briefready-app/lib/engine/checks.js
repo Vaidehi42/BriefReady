@@ -226,6 +226,35 @@
         'The request both asks for and rules out ' + n.label.toLowerCase() + '. Which is it?');
     });
 
+    const depMatch = /\b(?:\d{1,2}%\s*(?:deposit|upfront|advance)|[a-z0-9-]+\s+deposit|deposit)\b/i.exec(ctx.text);
+    const fullMatch = /\b(?:paid\s+in\s+full\s+upfront|full\s+payment\s+in\s+advance|100%\s+upfront)\b/i.exec(ctx.text);
+    if (depMatch && fullMatch && depMatch.index !== fullMatch.index && !found.some((f) => f.topic === 'Payment terms')) {
+      add(
+        'Payment terms',
+        { s: depMatch.index, e: depMatch.index + depMatch[0].length },
+        { s: fullMatch.index, e: fullMatch.index + fullMatch[0].length },
+        'The request mentions both "' + depMatch[0] + '" and "' + fullMatch[0] + '". Which payment term applies?',
+      );
+    }
+
+    const reDeadline = /\b(?:in|within|by|deadline(?:\s+is)?|launch\s+by)\s+(\d{1,3}\s+(?:days?|weeks?|months?)|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2})\b/gi;
+    const deadlineHits = [];
+    let dm;
+    while ((dm = reDeadline.exec(ctx.text)) !== null) {
+      const norm = dm[1].toLowerCase().replace(/\s+/g, ' ').trim();
+      if (!deadlineHits.some((h) => h.norm === norm)) {
+        deadlineHits.push({ norm, s: dm.index, e: dm.index + dm[0].length });
+      }
+    }
+    if (deadlineHits.length > 1) {
+      add(
+        'Deadline',
+        { s: deadlineHits[0].s, e: deadlineHits[0].e },
+        { s: deadlineHits[1].s, e: deadlineHits[1].e },
+        'The request gives two different deadlines ("' + ctx.text.slice(deadlineHits[0].s, deadlineHits[0].e) + '" and "' + ctx.text.slice(deadlineHits[1].s, deadlineHits[1].e) + '"). Which one is the target?',
+      );
+    }
+
     if (BR.industry) BR.industry.addContradictions(ctx, downgrade);
     return found;
   }

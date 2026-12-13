@@ -244,3 +244,14 @@ test('budget ranges, page ranges, EU number formats, and trimmed source quotes',
     }
   }
 })
+
+test('payment terms and deadline contradiction checks with negative case', () => {
+  const pay = pipeline.analyze('Customers pay a 30% deposit. All orders must be paid in full upfront.')
+  assert.equal(pay.contradictions.some((c) => c.topic === 'Payment terms'), true)
+
+  const dl = pipeline.analyze('We need the site in 2 weeks. Final launch by 3 months.')
+  assert.equal(dl.contradictions.some((c) => c.topic === 'Deadline'), true)
+
+  const clean = pipeline.analyze('Customers pay a 30% deposit. We need the site in 2 weeks.')
+  assert.equal(clean.contradictions.length, 0)
+})
