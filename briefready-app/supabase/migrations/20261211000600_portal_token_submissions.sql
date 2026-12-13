@@ -15,8 +15,13 @@ begin
       raise exception 'An active client and current published brief are required';
     end if;
   else
-    if not public.portal_active_brief(new.project_id, new.published_brief_id) then
-      raise exception 'An active client and current published brief are required';
+    if not exists (
+      select 1 from public.published_client_briefs
+      where id = new.published_brief_id
+        and project_id = new.project_id
+        and is_active = true
+    ) then
+      raise exception 'This brief has been superseded; ask for a new invitation';
     end if;
   end if;
 

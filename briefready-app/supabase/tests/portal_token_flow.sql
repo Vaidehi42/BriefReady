@@ -9,15 +9,19 @@ declare
   v_project_id uuid := gen_random_uuid();
   v_brief_id uuid := gen_random_uuid();
   v_inv_id uuid := gen_random_uuid();
-  v_token_hash text := encode(digest('test-portal-token-1234567890', 'sha256'), 'hex');
+  v_token_hash text := encode(sha256(convert_to('test-portal-token-1234567890', 'UTF8')), 'hex');
   v_portal jsonb;
   v_count integer;
+  v_failed boolean;
 begin
   select id into v_owner_id from auth.users limit 1;
   if v_owner_id is null then
     raise notice 'No auth.users row available; skipping fixture test.';
     return;
   end if;
+
+  -- Set owner JWT claims only for fixture setup
+  perform set_config('request.jwt.claim.sub', v_owner_id::text, true);
 
   insert into public.projects (id, owner_id, name, description, project_type, readiness_label, original_request, analysis_result)
   values (v_project_id, v_owner_id, 'Portal Test Project', 'Test', 'Website', 'Clarification required', 'Build a site.', '{}'::jsonb);
@@ -33,6 +37,10 @@ begin
 
   insert into public.client_invitations (id, project_id, owner_id, client_email, token_hash, published_brief_id, expires_at)
   values (v_inv_id, v_project_id, v_owner_id, 'client@example.com', v_token_hash, v_brief_id, now() + interval '7 days');
+
+  -- Clear JWT claims so RPC calls run as anonymous
+  perform set_config('request.jwt.claim.sub', '', true);
+  assert auth.uid() is null, 'Expected auth.uid() to be null for anonymous token calls';
 
   v_portal := public.get_client_portal_by_token(v_token_hash);
   assert (v_portal->>'projectId')::uuid = v_project_id, 'get_client_portal_by_token failed';
@@ -52,28 +60,31 @@ begin
   assert v_count = 1, 'Expected 1 brief approval';
 
   -- Reject invalid approvalStatus
+  v_failed := false;
   begin
     perform public.submit_client_portal_action(v_token_hash, 'approval', '{"approvalStatus":"invalid"}'::jsonb);
-    raise exception 'Expected invalid approvalStatus to fail';
   exception when others then
-    null;
+    v_failed := true;
   end;
+  assert v_failed, 'Expected invalid approvalStatus to fail';
 
   -- Reject over-length answerText
+  v_failed := false;
   begin
     perform public.submit_client_portal_action(v_token_hash, 'answer', jsonb_build_object('questionId', 'q-1', 'answerText', repeat('a', 2001)));
-    raise exception 'Expected over-length answerText to fail';
   exception when others then
-    null;
+    v_failed := true;
   end;
+  assert v_failed, 'Expected over-length answerText to fail';
 
   -- Reject duplicate approval
+  v_failed := false;
   begin
     perform public.submit_client_portal_action(v_token_hash, 'approval', '{"approvalStatus":"approved"}'::jsonb);
-    raise exception 'Expected duplicate approval to fail';
   exception when others then
-    null;
+    v_failed := true;
   end;
+  assert v_failed, 'Expected duplicate approval to fail';
 end;
 $$;
 
