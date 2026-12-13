@@ -89,7 +89,7 @@ const PERSONAS = [
 
 export function WhoExperiences() {
   return (
-    <section id="who-experiences" className="border-t border-[#29476B] bg-[#06152B] py-20 text-white md:py-28">
+    <section id="who-experiences" className="border-t border-[#29476B] bg-[#0B1F3A] py-20 text-white md:py-28">
       <div className="mx-auto flex max-w-7xl flex-col items-center gap-12 px-5 md:px-8">
         <div className="flex flex-col items-center gap-3 text-center">
           <h2 className="text-balance text-3xl font-semibold tracking-tight text-white md:text-[42px]">
