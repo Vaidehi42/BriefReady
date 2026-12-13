@@ -211,6 +211,7 @@
       if (i.status === 'Confirmed' || i.noQuestion) return;
       add(i.qkey || i.key, i);
     });
+    if (groups.has('design') && groups.has('vague:Design')) groups.delete('design');
     const out = [];
     groups.forEach((list, qkey) => {
       const status = list.some((i) => i.status !== 'Suggested') ? 'Unclear' : 'Suggested';
@@ -234,7 +235,7 @@
       } else {
         const first = list[0];
         text = first.downgraded && first.value
-          ? 'Is ' + first.value.toLowerCase() + ' required, optional, or not needed? (' + first.reason + ')'
+          ? 'Is ' + first.value.toLowerCase() + ' required, optional, or not needed?'
           : first.source_quote ? 'Please clarify ' + q(first.source_quote) + ': ' + (first.reason || 'the request is not specific enough.') : 'Please clarify: ' + first.text + '.';
       }
       const link = list.find((i) => i.status !== 'Suggested') || list[0];

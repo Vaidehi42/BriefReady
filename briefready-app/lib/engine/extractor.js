@@ -259,8 +259,10 @@
       const product = /\b(?:products?|items?)\s+(?:priced|cost|sell|selling)|\bprice[sd]?\s+(?:of|at|from)\b/i.test(sent.text);
       const budgetish = !product && (ctxWords.test(sent.text) || forAmount);
       if (approx) {
-        const c = ctx.add({ key: 'budget', field: null, status: 'Unclear', category: 'Budget', text: 'Approximate amount: ' + m[0], reason: 'The amount is qualified (\u201C' + before.trim() + '\u201D), so it is not clear whether it is a fixed price or a ceiling.', start: s, end: e,
-          question: 'You wrote \u201C' + (before.trim() + ' ' + m[0]).trim() + '\u201D. Is that a fixed budget, a maximum, or an estimate?' });
+        const qual = /\b(?:around|about|approx(?:imately)?|roughly|up\s+to|maybe|at\s+most|under|less\s+than|max(?:imum)?)\s*$|~\s*$/i.exec(before);
+        const qualText = qual ? qual[0].trim() : '';
+        const c = ctx.add({ key: 'budget', field: null, status: 'Unclear', category: 'Budget', text: 'Approximate amount: ' + m[0], reason: 'The amount is qualified (\u201C' + (qualText || m[0]) + '\u201D), so it is not clear whether it is a fixed price or a ceiling.', start: s, end: e,
+          question: 'You wrote \u201C' + (qualText ? qualText + ' ' + m[0] : m[0]) + '\u201D. Is that a fixed budget, a maximum, or an estimate?' });
         ctx.budgetItems.push(c);
       } else if (budgetish) {
         const c = ctx.add({ key: 'budget', field: 'budget', status: 'Confirmed', category: 'Budget', text: 'Budget: ' + m[0], value: m[0], start: s, end: e, sentStart: sent.start });
