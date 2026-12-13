@@ -16,8 +16,7 @@ declare
 begin
   select id into v_owner_id from auth.users limit 1;
   if v_owner_id is null then
-    raise notice 'No auth.users row available; skipping fixture test.';
-    return;
+    raise exception 'No auth.users row; sign up once in the app first.';
   end if;
 
   -- Set owner JWT claims only for fixture setup
@@ -85,6 +84,19 @@ begin
     v_failed := true;
   end;
   assert v_failed, 'Expected duplicate approval to fail';
+
+  -- Non-token path must still block strangers (flag off, a user who is not a client)
+  perform set_config('briefready.portal_token_submit', '', true);
+  perform set_config('request.jwt.claim.sub', gen_random_uuid()::text, true);
+  v_failed := false;
+  begin
+    insert into public.client_clarification_responses
+      (project_id, published_brief_id, question_id, question_text, answer_text, client_user_id)
+    values (v_project_id, v_brief_id, 'q-1', 'x', 'y', auth.uid());
+  exception when others then v_failed := true; end;
+  assert v_failed, 'Non-token insert by a non-client must be rejected';
+
+  raise notice 'portal_token_flow: all assertions passed';
 end;
 $$;
 

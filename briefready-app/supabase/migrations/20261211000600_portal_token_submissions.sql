@@ -6,7 +6,7 @@ language plpgsql set search_path = '' as $$
 declare
   v_items jsonb;
   v_item jsonb;
-  v_token_mode boolean := current_setting('briefready.portal_token_submit', true) = 'on';
+  v_token_mode boolean := coalesce(current_setting('briefready.portal_token_submit', true), '') = 'on';
 begin
   if not v_token_mode then
     if not public.is_active_project_client(new.project_id)
