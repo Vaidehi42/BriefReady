@@ -55,16 +55,17 @@ export function getSuggestedQuestions(tab: string, hasSelectedItem: boolean): st
         'What should I do next?',
       ]
     case 'requirements':
-    case 'evidence':
       return [
         'Difference between Unclear and Missing?',
         'How are contradictions handled?',
         'What should I do next?',
       ]
+    case 'evidence':
     case 'verification':
       return [
         'How does evidence verification work?',
         'What does evidence coverage mean?',
+        'How are contradictions handled?',
       ]
     case 'questions':
       return [
@@ -120,7 +121,7 @@ export function answerOffline(
         confirmed > 0
           ? `Evidence coverage is ${Math.round(ctx.evidenceCoveragePct)}%. This means ${Math.round(ctx.evidenceCoveragePct)}% of your ${confirmed} Confirmed requirements are backed by an exact quotation from the original request. It measures quotation traceability, not complete semantic accuracy.`
           : 'Evidence coverage is N/A because there are no Confirmed requirements yet.',
-      action: { label: 'Open Verification Gate', tab: 'verification' },
+      action: { label: 'Open Evidence & Verify', tab: 'evidence' },
       mode: 'offline',
     }
   }
@@ -161,7 +162,7 @@ export function answerOffline(
   if (q.includes('verification') || q.includes('how does analysis work')) {
     return {
       text: 'BriefReady runs a 5-stage pipeline: Original request → Requirement extraction → Evidence validation → Ambiguity & contradiction checks → Final classification. Any Confirmed claim without an exact source quote is downgraded to Unclear.',
-      action: { label: 'Open Verification Gate', tab: 'verification' },
+      action: { label: 'Open Evidence & Verify', tab: 'evidence' },
       mode: 'offline',
     }
   }

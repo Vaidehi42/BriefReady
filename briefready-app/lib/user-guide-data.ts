@@ -125,6 +125,41 @@ export const GUIDE_TOPICS: GuideTopic[] = [
       'Review a requirement alongside the supporting phrase in the original request. Use the source inspector or highlighted evidence where available to see the relevant wording in context. Check whether the evidence supports the entire claim, not merely a similar keyword. If the source does not establish a detail, keep it unresolved or suggested until it is clarified.',
       'For example, “online payments” supports payment functionality but does not establish that Stripe, Razorpay or any other specific provider is required. Do not treat an AI suggestion as client approval. Verification reduces unsupported claims but cannot guarantee that every interpretation is correct.',
     ],
+    table: {
+      headers: ['Example', 'Quote', 'Outcome', 'Why'],
+      rows: [
+        [
+          'Valid supporting evidence',
+          'Budget is $3,500.',
+          'Confirmed',
+          'Exact substring verified in the original request with no hedging or negation.',
+        ],
+        [
+          'Unsupported claim',
+          '(No matching quote in source)',
+          'Downgraded → Unclear',
+          'Any Confirmed candidate without a verified source quote is automatically downgraded.',
+        ],
+        [
+          'Negated requirement',
+          'No blog needed.',
+          'Confirmed (Out of scope)',
+          'Negation detector routes "blog" to Out of scope instead of Features.',
+        ],
+        [
+          'Conditional requirement',
+          'maybe online orders if possible',
+          'Downgraded → Unclear',
+          'Hedge words ("maybe", "if possible") prevent confirmation.',
+        ],
+        [
+          'Contradictory requirements',
+          'WordPress or Shopify / client & builder both write text',
+          'Flagged as Contradiction',
+          'Both conflicting quotes are preserved and neither is treated as confirmed.',
+        ],
+      ],
+    },
   },
   {
     slug: 'project-brief',

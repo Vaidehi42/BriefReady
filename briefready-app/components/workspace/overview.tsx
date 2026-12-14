@@ -146,7 +146,7 @@ export function Overview({
               Edit details
             </ToolbarButton>
             <ToolbarButton variant="primary" onClick={() => onNavigate('evidence')}>
-              Open Evidence Explorer
+              Open Evidence & Verify
               <ArrowRight className="size-3.5" aria-hidden="true" />
             </ToolbarButton>
           </div>
@@ -333,10 +333,10 @@ export function Overview({
 
             <button
               type="button"
-              onClick={() => onNavigate('verification')}
+              onClick={() => onNavigate('evidence')}
               className="inline-flex w-fit items-center gap-1.5 text-xs font-medium text-primary hover:underline"
             >
-              Inspect Verification Gate
+              Inspect Evidence & Verify
               <ArrowRight className="size-3.5" aria-hidden="true" />
             </button>
           </div>

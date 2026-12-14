@@ -30,7 +30,6 @@ import {
   RotateCcw,
   Settings,
   ShieldAlert,
-  ShieldCheck,
   Sliders,
   Sun,
   Trash2,
@@ -103,7 +102,7 @@ import { BriefAssist } from './brief-assist'
 import { CommunicationStudio } from './communication-studio'
 import { Contradictions } from './contradictions'
 import { Deliverables } from './deliverables'
-import { EvidenceExplorer } from './evidence-explorer'
+import { EvidenceVerification } from './evidence-verification'
 import { ExportCentre } from './export-centre'
 import { MyProjects } from './my-projects'
 import { NewAnalysisView } from './new-analysis-view'
@@ -121,7 +120,6 @@ import {
   type PublishedBrief,
 } from '@/lib/supabase/client-portal-repository'
 import { StructuredBrief } from './structured-brief'
-import { VerificationGate } from './verification-gate'
 
 export type WorkflowTab =
   | 'projects'
@@ -253,8 +251,8 @@ const TAB_META: Record<WorkflowTab, { title: string; subtitle: string }> = {
     subtitle: 'Inspect every extracted requirement, supporting quotation, and detected contradiction.',
   },
   evidence: {
-    title: 'Inspect supporting evidence',
-    subtitle: 'Click any requirement or highlighted phrase to trace claims back to the original request.',
+    title: 'Evidence & verification',
+    subtitle: 'Trace every claim back to the original request and see how the verification gate checked it.',
   },
   verification: {
     title: 'Evidence verification gate',
@@ -1231,8 +1229,7 @@ export function WorkspaceShell() {
     { id: 'projects', label: 'My Projects', icon: FolderKanban, count: projects.filter((p) => !p.archivedAt).length || undefined, group: 'Workspace' },
     { id: 'overview', label: 'Overview', icon: LayoutGrid, group: 'Workspace' },
     { id: 'requirements', label: 'Requirement Review', icon: ClipboardCheck, count: unresolvedCount || undefined, group: 'Workspace' },
-    { id: 'evidence', label: 'Evidence Explorer', icon: Columns2, group: 'Workspace' },
-    { id: 'verification', label: 'Verification Gate', icon: ShieldCheck, group: 'Workspace' },
+    { id: 'evidence', label: 'Evidence & Verify', icon: Columns2, group: 'Workspace' },
     { id: 'brief', label: 'Project Brief', icon: FileText, group: 'Workspace' },
     { id: 'deliverables', label: 'Deliverables Checklist', icon: ListChecks, count: deliverables.length || undefined, group: 'Workspace' },
     { id: 'readiness', label: 'Project Readiness', icon: ShieldAlert, group: 'Project Intelligence' },
@@ -1300,6 +1297,18 @@ export function WorkspaceShell() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readiness?.label, projectMeta?.id, session.user.id])
+
+  useEffect(() => {
+    if (tab !== 'verification') return
+    setTab('evidence')
+    try {
+      const url = new URL(window.location.href)
+      url.searchParams.set('tab', 'evidence')
+      window.history.replaceState(null, '', url.toString())
+    } catch {
+      // Ignore history errors in restricted environments.
+    }
+  }, [tab])
 
   const selectTab = (next: WorkflowTab) => {
     setTab(next)
@@ -2043,15 +2052,9 @@ export function WorkspaceShell() {
                   </div>
                 )}
 
-                {tab === 'evidence' && (
-                  <EvidenceExplorer
-                    originalText={analysis.original_text}
-                    items={analysis.items}
-                    contradictions={analysis.contradictions}
-                  />
+                {(tab === 'evidence' || tab === 'verification') && (
+                  <EvidenceVerification analysis={analysis} />
                 )}
-
-                {tab === 'verification' && <VerificationGate analysis={analysis} />}
 
                 {tab === 'questions' && (
                   <Questions
@@ -2438,20 +2441,6 @@ export function WorkspaceShell() {
                       >
                         Clear
                       </button>
-                      {!session.isDemo && projectMeta?.id && projectMeta.id !== 'sample-demo' && saveStatus !== 'idle' && (
-              <span
-                className={`inline-flex h-8 shrink-0 items-center rounded-md border px-2 text-[11px] font-medium ${
-                  saveStatus === 'error'
-                    ? 'border-destructive/40 bg-destructive/10 text-destructive'
-                    : saveStatus === 'saving'
-                      ? 'border-border bg-muted text-muted-foreground'
-                      : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                }`}
-                title={lastSaveError ?? undefined}
-              >
-                {saveStatus === 'saving' ? 'Saving...' : saveStatus === 'saved' ? 'Saved' : 'Save failed'}
-              </span>
-            )}
             {analysis && (
                         <button
                           type="button"
@@ -2522,20 +2511,6 @@ export function WorkspaceShell() {
                 )
               })()}
 
-              {!session.isDemo && projectMeta?.id && projectMeta.id !== 'sample-demo' && saveStatus !== 'idle' && (
-              <span
-                className={`inline-flex h-8 shrink-0 items-center rounded-md border px-2 text-[11px] font-medium ${
-                  saveStatus === 'error'
-                    ? 'border-destructive/40 bg-destructive/10 text-destructive'
-                    : saveStatus === 'saving'
-                      ? 'border-border bg-muted text-muted-foreground'
-                      : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                }`}
-                title={lastSaveError ?? undefined}
-              >
-                {saveStatus === 'saving' ? 'Saving...' : saveStatus === 'saved' ? 'Saved' : 'Save failed'}
-              </span>
-            )}
             {analysis && (
                 <div className="rounded-lg border border-border bg-card p-4 text-xs">
                   <p className="font-semibold text-foreground">Context summary</p>
