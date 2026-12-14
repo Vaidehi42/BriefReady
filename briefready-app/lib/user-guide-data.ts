@@ -342,7 +342,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
     paragraphs: [
       'Imagine a bakery sends the following request: “We need a modern website with online cake orders. Customers should pay a 30% deposit. All orders must be paid in full upfront. We need it soon.”',
       'Start a new project and analyze the message. Website development and online ordering are explicitly supported. “Modern” and “soon” need more detail. The two payment statements conflict. The payment gateway is not specified; a particular provider is not confirmed.',
-      'Open the Evidence & Verify tab to inspect the source wording. Review the Project Brief and Deliverables. Use Clarification Questions to ask which payment rule applies,
+      'Open the Evidence & Verify tab to inspect the source wording. Review the Project Brief and Deliverables. Use Clarification Questions to ask which payment rule applies, which provider is required, and what delivery date is expected. Invite the client to answer in the Client Portal or record their externally received answers manually.',
       'Review the answers in Client Collaboration, verify the new information and update the brief without erasing the original evidence. Check Project Readiness. If the client later requests ten pages instead of an agreed five, compare the new request against the relevant baseline in Scope Changes. Prepare a clarification message in Communication Studio and export a reviewed brief in Report Studio.',
     ],
   },

@@ -20,7 +20,8 @@ export function geminiConfigured(): boolean {
 
 function models(): string[] {
   const preferred = process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL
-  return [preferred]
+  const fallbacks = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest']
+  return [preferred, ...fallbacks.filter((model) => model !== preferred)]
 }
 
 export async function generateText(opts: {

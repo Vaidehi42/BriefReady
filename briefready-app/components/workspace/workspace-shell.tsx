@@ -480,8 +480,11 @@ export function WorkspaceShell() {
     }
   }, [uiStateKey])
 
-  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'unsaved' | 'saving' | 'saved' | 'error'>('idle')
   const [lastSaveError, setLastSaveError] = useState<string | null>(null)
+  const saveGenerationRef = useRef(0)
+  const activeProjectIdRef = useRef<string | null>(null)
+  const lastSavePayloadRef = useRef<Project | null>(null)
 
   useEffect(() => {
     if (!projectMeta?.id || projectMeta.id === 'sample-demo' || session.isDemo) return
@@ -874,11 +877,18 @@ export function WorkspaceShell() {
       inReviewHistory: existing?.inReviewHistory ?? true,
       legacyId: existing?.legacyId ?? null,
     }
+    setSaveStatus((current) => (current === 'saving' ? current : 'unsaved'))
+    lastSavePayloadRef.current = project
     const saveTimer = window.setTimeout(() => {
+      const generation = ++saveGenerationRef.current
+      const projectId = project.id
+      activeProjectIdRef.current = projectMeta.id
       setSaveStatus('saving')
       setLastSaveError(null)
       void saveCloudProject(session.user.id, project)
         .then((savedProject) => {
+          if (saveGenerationRef.current !== generation) return
+          if (activeProjectIdRef.current !== projectId) return
           replaceProjects(session.user.id, [
             ...projectsRef.current.filter((item) => item.id !== savedProject.id),
             savedProject,
@@ -900,6 +910,7 @@ export function WorkspaceShell() {
           setSaveStatus('saved')
         })
         .catch((saveError: unknown) => {
+          if (saveGenerationRef.current !== generation) return
           const msg = saveError instanceof Error ? saveError.message : 'Project save failed.'
           setError(`Project save failed: ${msg}`)
           setLastSaveError(msg)
@@ -1061,10 +1072,14 @@ export function WorkspaceShell() {
       if (!project || project.id === 'sample-demo' || session.isDemo) return
       projectsRef.current = listProjects(session.user.id, true)
       setProjects(projectsRef.current)
+      lastSavePayloadRef.current = project
+      const generation = ++saveGenerationRef.current
       setSaveStatus('saving')
       setLastSaveError(null)
       void saveCloudProject(session.user.id, project)
         .then((savedProject) => {
+          if (saveGenerationRef.current !== generation) return
+          if (activeProjectIdRef.current && activeProjectIdRef.current !== savedProject.id) return
           replaceProjects(session.user.id, [
             ...projectsRef.current.filter((item) => item.id !== savedProject.id),
             savedProject,
@@ -1074,6 +1089,7 @@ export function WorkspaceShell() {
           setSaveStatus('saved')
         })
         .catch((saveError: unknown) => {
+          if (saveGenerationRef.current !== generation) return
           const msg = saveError instanceof Error ? saveError.message : 'Project save failed.'
           setError(`Project save failed: ${msg}`)
           setLastSaveError(msg)
@@ -2053,7 +2069,10 @@ export function WorkspaceShell() {
                 )}
 
                 {(tab === 'evidence' || tab === 'verification') && (
-                  <EvidenceVerification analysis={analysis} />
+                  <EvidenceVerification
+                    analysis={analysis}
+                    resolvedContradictions={resolvedContradictions}
+                  />
                 )}
 
                 {tab === 'questions' && (
@@ -2550,9 +2569,13 @@ export function WorkspaceShell() {
           questionCount: analysis?.questions.length ?? 0,
           highPriorityCount: (analysis?.questions ?? []).filter((q) => q.priority_label === 'High').length,
           deliverablesCompleted: deliverables.filter((d) => d.checked).length,
-          deliverablesTotal: deliverables.length,
-          readinessLabel: readiness?.label ?? 'Pending analysis',
-          readinessDetail: readiness?.detail ?? 'Run an analysis to assess project readiness.',
+deliverablesTotal: deliverables.length,
+deliverableEntries: deliverables,
+clarificationLog: clarificationLog,
+analysis: analysis,
+resolvedContradictionIds: resolvedContradictions,
+readinessLabel: readiness?.label ?? 'Pending analysis',
+readinessDetail: readiness?.detail ?? 'Run an analysis to assess project readiness.',
         }}
         open={assistOpen}
         onOpenChange={setAssistOpen}

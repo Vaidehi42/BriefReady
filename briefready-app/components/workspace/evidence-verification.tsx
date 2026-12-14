@@ -6,6 +6,7 @@ import { StatusBadge } from '@/components/brand/status-badge'
 import { normalizeStatus, type AnalyzeResponse } from '@/lib/api'
 import { segmentSource, type HighlightSpan } from '@/lib/highlight'
 import { STATUS_META, STATUS_ORDER, type Status } from '@/lib/status'
+import { buildVerificationSummary } from '@/lib/verification'
 import { cn } from '@/lib/utils'
 
 const HIGHLIGHT: Record<Status, { idle: string; active: string }> = {
@@ -23,7 +24,13 @@ const PIPELINE_STEPS = [
   'Final classification',
 ]
 
-export function EvidenceVerification({ analysis }: { analysis: AnalyzeResponse }) {
+export function EvidenceVerification({
+  analysis,
+  resolvedContradictions = {},
+}: {
+  analysis: AnalyzeResponse
+  resolvedContradictions?: Record<string, boolean>
+}) {
   const { items, contradictions = [], original_text: originalText } = analysis
 
   const [selectedId, setSelectedId] = useState<string>(items[0]?.id ?? '')
@@ -33,6 +40,10 @@ export function EvidenceVerification({ analysis }: { analysis: AnalyzeResponse }
   const listRef = useRef<HTMLUListElement>(null)
 
   const byId = useMemo(() => Object.fromEntries(items.map((r) => [r.id, r])), [items])
+  const verification = useMemo(
+    () => buildVerificationSummary(analysis, resolvedContradictions),
+    [analysis, resolvedContradictions],
+  )
 
   const segments = useMemo(() => {
     const spans: HighlightSpan[] = items
@@ -69,9 +80,20 @@ export function EvidenceVerification({ analysis }: { analysis: AnalyzeResponse }
     )
   }
 
+  const selectContradiction = (id: string) => {
+    requestAnimationFrame(() => {
+      const source = sourceRef.current
+      const quote = Array.from(source?.querySelectorAll<HTMLElement>('[data-ref]') ?? []).find(
+        (element) => element.dataset.ref === `contra:${id}:a`,
+      )
+      quote?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    })
+  }
+
   const confirmedCount = items.filter((i) => i.status === 'Confirmed').length
   const flaggedCount = items.filter((i) => i.status === 'Unclear' || i.status === 'Missing').length
   const coverage = confirmedCount > 0 ? `${Math.round(analysis.evidence_coverage_pct ?? 0)}%` : 'N/A'
+  const blockedItems = verification.items.filter((item) => item.blocked)
 
   if (items.length === 0 && !originalText) {
     return (
@@ -120,6 +142,62 @@ export function EvidenceVerification({ analysis }: { analysis: AnalyzeResponse }
           <p className="mt-1 font-mono text-lg font-semibold text-foreground">{coverage}</p>
         </div>
       </div>
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="rounded-lg border border-border bg-card p-4 shadow-hairline">
+          <p className="text-xs text-muted-foreground">Verification readiness</p>
+          <p className="mt-1 font-mono text-lg font-semibold text-foreground">{verification.verificationReadinessPct}%</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">Supported claims versus unresolved blockers; separate from evidence coverage.</p>
+        </div>
+        <div className="rounded-lg border border-border bg-card p-4 shadow-hairline">
+          <p className="text-xs text-muted-foreground">Requirement clarity</p>
+          <p className="mt-1 font-mono text-lg font-semibold text-foreground">{verification.clarityPct}%</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">Confirmed requirements among non-suggested items.</p>
+        </div>
+        <div className="rounded-lg border border-border bg-card p-4 shadow-hairline">
+          <p className="text-xs text-muted-foreground">Contradiction resolution</p>
+          <p className="mt-1 font-mono text-lg font-semibold text-foreground">{verification.contradictionResolutionPct}%</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">Resolved conflicts out of all detected conflicts.</p>
+        </div>
+      </div>
+
+      {verification.blockers.length > 0 ? (
+        <section aria-labelledby="verification-blockers-heading" className="rounded-lg border border-unclear/30 bg-card p-4 shadow-hairline">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-unclear" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <h2 id="verification-blockers-heading" className="text-sm font-semibold text-foreground">Blocked from final documentation</h2>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{verification.blockers.join(' · ')}</p>
+              {blockedItems.length > 0 && (
+                <ul className="mt-3 max-h-72 divide-y divide-border overflow-y-auto">
+                  {blockedItems.map((item) => (
+                    <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-medium text-foreground">{item.title}</p>
+                        <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">{item.detail}</p>
+                      </div>
+                      {item.requirementId && (
+                        <button type="button" onClick={() => selectFromList(item.requirementId!)} className="shrink-0 text-[11px] font-medium text-primary hover:underline">
+                          Inspect requirement
+                        </button>
+                      )}
+                      {item.contradictionId && (
+                        <button type="button" onClick={() => selectContradiction(item.contradictionId!)} className="shrink-0 text-[11px] font-medium text-primary hover:underline">
+                          Inspect source conflict
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        </section>
+      ) : items.length > 0 ? (
+        <p role="status" className="rounded-lg border border-confirmed/30 bg-confirmed/5 px-4 py-3 text-xs text-confirmed">
+          No evidence verification blockers remain in the current analysis.
+        </p>
+      ) : null}
 
       {analysis.needs_manual_review && (
         <div className="flex items-start gap-2.5 rounded-lg border border-[#A15C00]/30 bg-[#A15C00]/10 p-4 text-xs text-[#A15C00]">
@@ -236,7 +314,7 @@ export function EvidenceVerification({ analysis }: { analysis: AnalyzeResponse }
               >
                 All
               </button>
-              {STATUS_ORDER.filter((s) => s !== 'missing').map((s) => (
+              {STATUS_ORDER.map((s) => (
                 <button
                   key={s}
                   type="button"

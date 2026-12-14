@@ -1,4 +1,6 @@
-import type { AnalysisMode, Contradiction, RequirementItem } from './api'
+import type { AnalysisMode, AnalyzeResponse, Contradiction, RequirementItem } from './api'
+import { findRelevantItems } from './assist-context'
+import type { ClarificationLogEntry, DeliverableEntry } from './export'
 
 export interface AssistantContext {
   tab: string
@@ -9,10 +11,15 @@ export interface AssistantContext {
   totalItems: number
   evidenceCoveragePct: number
   contradictions: Contradiction[]
+  resolvedContradictionIds?: Record<string, boolean>
   questionCount: number
   highPriorityCount: number
   deliverablesCompleted: number
   deliverablesTotal: number
+  deliverableEntries: DeliverableEntry[]
+  clarificationLog: ClarificationLogEntry[]
+  analysis: AnalyzeResponse | null
+  pendingQuestion?: string
   readinessLabel: string
   readinessDetail: string
 }
@@ -26,6 +33,11 @@ export interface AssistantMessage {
     quote: string
     status: RequirementItem['status']
   }
+  evidenceRefs?: Array<{
+    id: string
+    quote: string
+    status: RequirementItem['status']
+  }>
   action?: {
     label: string
     tab: string
@@ -43,22 +55,14 @@ export function getSuggestedQuestions(tab: string, hasSelectedItem: boolean): st
   }
   switch (tab) {
     case 'new-analysis':
-      return [
-        'What should I paste here?',
-        'How does analysis work?',
-        'Deterministic vs AI-assisted?',
-      ]
+      return ['What should I paste here?', 'How does analysis work?', 'Deterministic vs AI-assisted?']
     case 'overview':
-      return [
-        'What does evidence coverage mean?',
-        'Is my project ready?',
-        'What should I do next?',
-      ]
+      return ['What does evidence coverage mean?', 'Is my project ready?', 'What should I do next?']
     case 'requirements':
       return [
-        'Difference between Unclear and Missing?',
-        'How are contradictions handled?',
-        'What should I do next?',
+        'Do I need a website or a web app?',
+        'Which payment gateway is required?',
+        'What requirements are still missing?',
       ]
     case 'evidence':
     case 'verification':
@@ -76,14 +80,38 @@ export function getSuggestedQuestions(tab: string, hasSelectedItem: boolean): st
     case 'brief':
       return ['How do I edit my project brief?', 'What does To be confirmed mean?']
     case 'deliverables':
-      return ['How do I use the checklist?']
+      return ['How do I use the checklist?', 'What deliverables are expected?']
     case 'scope-changes':
-      return ['How do I compare scope changes?']
+      return ['How do I compare scope changes?', 'What changed after the client clarification?']
     case 'exports':
       return ['Which report should I share with my client?']
     default:
-      return ['What should I do next?', 'How does evidence verification work?']
+      return ['What should I do next?', 'Which requirements contradict one another?']
   }
+}
+
+function quote(item: RequirementItem): string {
+  return item.source_quote ? `Supporting quotation: "${item.source_quote}".` : 'No exact supporting quotation was found.'
+}
+
+function looksLike(question: string, ...needles: string[]): boolean {
+  return needles.some((needle) => question.includes(needle))
+}
+
+function findByKeywords(items: RequirementItem[], ...keywords: string[]): RequirementItem[] {
+  return items.filter((item) => {
+    const hay = `${item.text} ${item.source_quote ?? ''} ${item.reason ?? ''}`.toLowerCase()
+    return keywords.some((keyword) => hay.includes(keyword))
+  })
+}
+
+function latestClarification(ctx: AssistantContext, ...keywords: string[]): ClarificationLogEntry | undefined {
+  return [...ctx.clarificationLog]
+    .reverse()
+    .find((entry) => {
+      const hay = `${entry.question} ${entry.clientReply}`.toLowerCase()
+      return keywords.some((keyword) => hay.includes(keyword))
+    })
 }
 
 export function answerOffline(
@@ -91,20 +119,17 @@ export function answerOffline(
   ctx: AssistantContext,
 ): Omit<AssistantMessage, 'id' | 'role'> & { matched?: boolean } {
   const q = question.toLowerCase()
+  const items = ctx.analysis?.items ?? []
+  const original = (ctx.analysis?.original_text ?? '').toLowerCase()
 
-  // 1. Selected requirement explanation
   if (
     ctx.selectedItem &&
     (q.includes('why') || q.includes('classified') || q.includes('explain') || q.includes('supporting evidence') || q.includes('flagged'))
   ) {
     const item = ctx.selectedItem
-    const quotePart = item.source_quote
-      ? `Supporting quotation: "${item.source_quote}".`
-      : 'No exact supporting quotation was found in the original request.'
-    const reasonPart = item.reason ? `Reason: ${item.reason}` : ''
     return {
       matched: true,
-      text: `${item.text} is classified as ${item.status} (${item.category}). ${quotePart} ${reasonPart}`.trim(),
+      text: `${item.text} is classified as ${item.status} (${item.category}). ${quote(item)} ${item.reason ?? ''}`.trim(),
       evidenceRef: item.source_quote
         ? { id: item.id, quote: item.source_quote, status: item.status }
         : undefined,
@@ -113,20 +138,231 @@ export function answerOffline(
     }
   }
 
-  // 2. Evidence coverage
+  if (looksLike(q, 'website or a web app', 'website or web app', 'site or an app', 'website vs')) {
+    const dynamic = findByKeywords(
+      items,
+      'login',
+      'authentication',
+      'checkout',
+      'cart',
+      'payment',
+      'admin',
+      'dashboard',
+      'account',
+    )
+    const site = findByKeywords(items, 'website', 'storefront', 'web app', 'ecommerce', 'e-commerce')
+    if (dynamic.length > 0 || /login|checkout|cart|admin|payment|account/.test(original)) {
+      const first = dynamic[0] ?? site[0]
+      return {
+        matched: true,
+        text:
+          'This project is more than a static brochure website. The client request includes application-like behaviour such as catalogue/cart/checkout, authentication, payments, or an admin dashboard. Treat it as a dynamic e-commerce website with web-app functionality unless the client later limited scope.',
+        evidenceRef: first?.source_quote
+          ? { id: first.id, quote: first.source_quote, status: first.status }
+          : undefined,
+        mode: 'offline',
+      }
+    }
+    if (site.length > 0 || original.includes('website')) {
+      return {
+        matched: true,
+        text: 'The client asked for a website. There is not enough evidence of accounts, checkout, or other application workflows to treat it as a full web app.',
+        evidenceRef: site[0]?.source_quote
+          ? { id: site[0].id, quote: site[0].source_quote, status: site[0].status }
+          : undefined,
+        mode: 'offline',
+      }
+    }
+  }
+
+  if (looksLike(q, 'payment gateway', 'payment provider', 'razorpay', 'stripe', 'paypal')) {
+    const payments = findByKeywords(items, 'razorpay', 'stripe', 'paypal', 'payment gateway', 'payment provider')
+    const clarification = latestClarification(ctx, 'razorpay', 'stripe', 'paypal', 'payment')
+    if (payments.length > 0) {
+      const names = payments.map((item) => item.text).join('; ')
+      return {
+        matched: true,
+        text: `${clarification ? `After client clarification: ${clarification.clientReply}. Originally extracted: ` : ''}${names}.`,
+        evidenceRef: payments[0].source_quote
+          ? { id: payments[0].id, quote: payments[0].source_quote, status: payments[0].status }
+          : undefined,
+        mode: 'offline',
+      }
+    }
+  }
+
+  if (looksLike(q, 'cash on delivery', 'cod')) {
+    const cod = findByKeywords(items, 'cash on delivery', 'cod')
+    const onlineOnly = findByKeywords(items, 'online-only', 'online only', 'online payments only')
+    const conflict = ctx.contradictions.find((c) => /payment method|cod|cash on delivery/i.test(c.topic))
+    const clarification = latestClarification(ctx, 'cash on delivery', 'cod', 'online')
+    if (clarification) {
+      return {
+        matched: true,
+        text: `The later client clarification says: "${clarification.clientReply}". Treat that as the current instruction, and keep the earlier COD wording only if it was not superseded.`,
+        mode: 'offline',
+      }
+    }
+    if (conflict) {
+      return {
+        matched: true,
+        text: `Cash on Delivery is mentioned, but it conflicts with another checkout instruction. Statement A: "${conflict.quote_a}". Statement B: "${conflict.quote_b}". Do not treat COD as confirmed for launch until the client resolves this.`,
+        action: { label: 'Inspect contradiction', tab: 'requirements' },
+        mode: 'offline',
+      }
+    }
+    if (cod.length > 0) {
+      return {
+        matched: true,
+        text: `Cash on Delivery appears in the extracted requirements (${cod[0].text}). Status: ${cod[0].status}.`,
+        evidenceRef: cod[0].source_quote
+          ? { id: cod[0].id, quote: cod[0].source_quote, status: cod[0].status }
+          : undefined,
+        mode: 'offline',
+      }
+    }
+    if (onlineOnly.length > 0) {
+      return {
+        matched: true,
+        text: 'The request points to online payments and does not confirm Cash on Delivery for launch.',
+        evidenceRef: onlineOnly[0].source_quote
+          ? { id: onlineOnly[0].id, quote: onlineOnly[0].source_quote, status: onlineOnly[0].status }
+          : undefined,
+        mode: 'offline',
+      }
+    }
+  }
+
+  if (looksLike(q, 'deadline', 'due date', 'when is it due', 'delivery date')) {
+    const deadlines = items.filter((item) => item.category === 'Deadline' || /deadline|date|week|month/i.test(item.text))
+    const confirmed = deadlines.filter((item) => item.status === 'Confirmed')
+    const conflict = ctx.contradictions.find((c) => /deadline/i.test(c.topic))
+    if (conflict && !ctx.resolvedContradictionIds?.[conflict.id]) {
+      return {
+        matched: true,
+        text: `The deadline is not confirmed because two statements conflict: "${conflict.quote_a}" vs "${conflict.quote_b}".`,
+        action: { label: 'Inspect contradiction', tab: 'requirements' },
+        mode: 'offline',
+      }
+    }
+    if (confirmed[0]) {
+      return {
+        matched: true,
+        text: `Confirmed deadline evidence: ${confirmed[0].text}. ${quote(confirmed[0])}`,
+        evidenceRef: confirmed[0].source_quote
+          ? { id: confirmed[0].id, quote: confirmed[0].source_quote, status: confirmed[0].status }
+          : undefined,
+        mode: 'offline',
+      }
+    }
+    const briefDeadline = ctx.analysis?.brief?.sections
+      .flatMap((section) => section.fields)
+      .find((field) => /deadline|date/i.test(field.label))
+    if (briefDeadline) {
+      return {
+        matched: true,
+        text: `Project brief currently records ${briefDeadline.label}: ${briefDeadline.value} (${briefDeadline.status}).`,
+        mode: 'offline',
+      }
+    }
+  }
+
+  if (looksLike(q, 'budget', 'cost', 'price')) {
+    const budgets = items.filter((item) => item.category === 'Budget' || /budget|₹|\$|eur|inr/i.test(item.text))
+    const conflict = ctx.contradictions.find((c) => /budget/i.test(c.topic))
+    if (conflict && !ctx.resolvedContradictionIds?.[conflict.id]) {
+      return {
+        matched: true,
+        text: `Budget statements conflict: "${conflict.quote_a}" vs "${conflict.quote_b}". A maximum and an allocation can coexist; an unresolved conflict means the live budget is not confirmed.`,
+        mode: 'offline',
+      }
+    }
+    if (budgets[0]) {
+      return {
+        matched: true,
+        text: `Budget evidence: ${budgets.map((item) => `${item.text} (${item.status})`).join('; ')}.`,
+        evidenceRef: budgets[0].source_quote
+          ? { id: budgets[0].id, quote: budgets[0].source_quote, status: budgets[0].status }
+          : undefined,
+        mode: 'offline',
+      }
+    }
+  }
+
+  if (looksLike(q, 'missing')) {
+    const missing = items.filter((item) => item.status === 'Missing')
+    return {
+      matched: true,
+      text:
+        missing.length === 0
+          ? 'No requirements are currently classified as Missing. Some items may still be Unclear or deferred to a later phase.'
+          : `${missing.length} missing decision(s): ${missing
+              .slice(0, 8)
+              .map((item) => item.text)
+              .join('; ')}. These usually have no source quotation because the client never stated them.`,
+      action: { label: 'Open Requirement Review', tab: 'requirements' },
+      mode: 'offline',
+    }
+  }
+
+  if (looksLike(q, 'contradict')) {
+    const open = ctx.contradictions.filter((c) => !ctx.resolvedContradictionIds?.[c.id])
+    return {
+      matched: true,
+      text:
+        open.length === 0
+          ? 'No unresolved contradictions are currently recorded for this project.'
+          : `${open.length} unresolved contradiction(s): ${open
+              .map((c) => `${c.topic} ("${c.quote_a}" vs "${c.quote_b}")`)
+              .join('; ')}.`,
+      action: { label: 'Inspect in Requirement Review', tab: 'requirements' },
+      mode: 'offline',
+    }
+  }
+
+  if (looksLike(q, 'deliverable', 'checklist')) {
+    const labels = ctx.deliverableEntries.map((entry) => `${entry.checked ? 'done' : 'pending'}: ${entry.label}`)
+    return {
+      matched: true,
+      text:
+        labels.length === 0
+          ? 'No deliverables checklist items have been generated yet.'
+          : `Expected deliverables (${ctx.deliverablesCompleted}/${ctx.deliverablesTotal} complete): ${labels.slice(0, 12).join('; ')}.`,
+      action: { label: 'Open Deliverables Checklist', tab: 'deliverables' },
+      mode: 'offline',
+    }
+  }
+
+  if (looksLike(q, 'clarification', 'what changed', 'scope change', 'after the client')) {
+    if (ctx.clarificationLog.length > 0) {
+      const latest = ctx.clarificationLog[ctx.clarificationLog.length - 1]
+      return {
+        matched: true,
+        text: `Latest logged clarification: "${latest.question}" → "${latest.clientReply}" (${latest.previousStatus} to ${latest.updatedStatus}). ${ctx.clarificationLog.length} clarification(s) are on record.`,
+        action: { label: 'Open clarification log', tab: 'questions' },
+        mode: 'offline',
+      }
+    }
+    return {
+      matched: true,
+      text: 'No client clarification replies have been logged on this project yet. Check Scope Changes if the original request was replaced or updated.',
+      action: { label: 'Open Scope Changes', tab: 'scope-changes' },
+      mode: 'offline',
+    }
+  }
+
   if (q.includes('evidence coverage') || q.includes('coverage')) {
     const confirmed = ctx.statusCounts['Confirmed'] ?? 0
     return {
       text:
         confirmed > 0
-          ? `Evidence coverage is ${Math.round(ctx.evidenceCoveragePct)}%. This means ${Math.round(ctx.evidenceCoveragePct)}% of your ${confirmed} Confirmed requirements are backed by an exact quotation from the original request. It measures quotation traceability, not complete semantic accuracy.`
+          ? `Evidence coverage is ${Math.round(ctx.evidenceCoveragePct)}%. This is quotation traceability for Confirmed requirements, not overall project readiness.`
           : 'Evidence coverage is N/A because there are no Confirmed requirements yet.',
       action: { label: 'Open Evidence & Verify', tab: 'evidence' },
       mode: 'offline',
     }
   }
 
-  // 3. Project readiness & next step
   if (q.includes('ready') || q.includes('next')) {
     return {
       text: `Current status: ${ctx.readinessLabel}. ${ctx.readinessDetail}`,
@@ -138,91 +374,94 @@ export function answerOffline(
     }
   }
 
-  // 4. Unclear vs Missing
   if (q.includes('unclear') && q.includes('missing')) {
     return {
-      text: 'Unclear means the client mentioned something, but with vague, conditional, or conflicting wording (e.g. "modern", "maybe"). Missing means an important project decision (like budget, deadline, or hosting) was not mentioned at all.',
+      text: 'Unclear means the client mentioned something, but with vague, conditional, or conflicting wording. Missing means an important decision was not mentioned at all. Deferred future-phase items should not be treated as launch-blocking Missing items.',
       mode: 'offline',
     }
   }
 
-  // 5. Contradictions
-  if (q.includes('contradiction')) {
-    return {
-      text:
-        ctx.contradictions.length > 0
-          ? `${ctx.contradictions.length} contradiction(s) were detected (${ctx.contradictions.map((c) => c.topic).join(', ')}). Conflicting statements are never marked Confirmed until the client clarifies.`
-          : 'No contradictions were detected in the current request.',
-      action: { label: 'Inspect in Requirement Review', tab: 'requirements' },
-      mode: 'offline',
-    }
-  }
-
-  // 6. Verification Gate
   if (q.includes('verification') || q.includes('how does analysis work')) {
     return {
-      text: 'BriefReady runs a 5-stage pipeline: Original request → Requirement extraction → Evidence validation → Ambiguity & contradiction checks → Final classification. Any Confirmed claim without an exact source quote is downgraded to Unclear.',
+      text: 'BriefReady extracts claims, checks them against the original request, then separates confirmed evidence, unclear wording, missing decisions, unsupported assumptions, and contradictions. Verification readiness is not the same as quotation coverage.',
       action: { label: 'Open Evidence & Verify', tab: 'evidence' },
       mode: 'offline',
     }
   }
 
-  // 7. Deterministic vs AI-assisted
   if (q.includes('deterministic') || q.includes('ai-assisted')) {
     return {
-      text: 'Deterministic mode runs 100% in your browser with zero credentials and zero network calls. AI-Assisted mode runs on the BriefReady server: Gemini proposes requirements, then the same deterministic Evidence Verification Gate checks every quote.',
+      text: 'Deterministic mode runs in the browser with no model call. AI-Assisted mode uses Gemini on the server, then the same Evidence Verification Gate checks every quote.',
       mode: 'offline',
     }
   }
 
-  // 8. Question priority & wording modes
   if (q.includes('priority') || q.includes('technical') || q.includes('client-friendly') || q.includes('reply')) {
     return {
-      text: 'Question priority is calculated as P = Scope impact (1–3) + Dependency impact (1–3) + Rework risk (1–3). Use the Technical | Client-friendly toggle to switch wording without changing priority, and click "Log client reply" to record answers.',
+      text: 'Question priority is P = Scope impact (1–3) + Dependency impact (1–3) + Rework risk (1–3). Use the wording toggle and log client replies so later answers can supersede earlier assumptions.',
       action: { label: 'Open Clarification Questions', tab: 'questions' },
       mode: 'offline',
     }
   }
 
-  // 9. Brief, Checklist, Scope Changes, Exports, New Analysis
   if (q.includes('brief') || q.includes('to be confirmed')) {
     return {
-      text: 'The Project Brief is populated only from Confirmed requirements. Unresolved fields say "To be confirmed". You can edit any field inline; user edits are clearly marked separately from client-confirmed evidence.',
+      text: 'The Project Brief is populated from confirmed requirements. Unresolved fields say "To be confirmed". Manual edits are preserved and are not treated as client evidence.',
       action: { label: 'Open Project Brief', tab: 'brief' },
       mode: 'offline',
     }
   }
-  if (q.includes('checklist')) {
-    return {
-      text: `Your Deliverables Checklist has ${ctx.deliverablesCompleted}/${ctx.deliverablesTotal} items completed. Confirmed deliverables are generated automatically; you can also add, edit, or delete custom tasks.`,
-      action: { label: 'Open Deliverables Checklist', tab: 'deliverables' },
-      mode: 'offline',
-    }
-  }
+
   if (q.includes('scope')) {
     return {
-      text: 'In Scope Changes, paste an updated client request and choose Incremental update or Complete replacement. BriefReady compares it against your current baseline without overwriting your original brief.',
+      text: 'In Scope Changes, paste an updated client request and choose Incremental update or Complete replacement. Approved changes should not silently rewrite unrelated requirements.',
       action: { label: 'Open Scope Changes', tab: 'scope-changes' },
       mode: 'offline',
     }
   }
+
   if (q.includes('export') || q.includes('report')) {
     return {
-      text: 'Share the Client-facing brief with your client (includes confirmed scope, deliverables, and unresolved decisions). Keep the Internal evidence report for your own audit trail.',
+      text: 'Share the client-facing brief with confirmed scope and clearly labelled unresolved decisions. Keep the internal evidence report for the audit trail.',
       action: { label: 'Open Reports & Exports', tab: 'exports' },
       mode: 'offline',
     }
   }
+
   if (q.includes('paste') || q.includes('new analysis')) {
     return {
-      text: 'Paste the raw client email, chat message, or brief (up to 4,000 characters), optionally add a project name, and click Analyse Request. You can also load a sample or example request.',
+      text: 'Paste the raw client email, chat message, or brief (up to 4,000 characters), optionally add a project name, and click Analyse Request.',
+      mode: 'offline',
+    }
+  }
+
+  const relevant = findRelevantItems(question, items)
+  if (relevant.length > 0) {
+    const first = relevant[0]
+    return {
+      matched: true,
+      text: `From the active project: ${relevant
+        .slice(0, 4)
+        .map((item) => `${item.text} [${item.status}${item.source_quote ? `; "${item.source_quote}"` : ''}]`)
+        .join(' ')}`,
+      evidenceRef: first.source_quote
+        ? { id: first.id, quote: first.source_quote, status: first.status }
+        : undefined,
+      mode: 'offline',
+    }
+  }
+
+  if (ctx.analysis?.original_text) {
+    return {
+      matched: false,
+      text: `I could not find a specific answer in ${ctx.projectTitle}. The original request and extracted requirements do not confirm this. I will not invent a requirement.`,
       mode: 'offline',
     }
   }
 
   return {
     matched: false,
-    text: 'In offline mode, BriefAssist can explain your project readiness, evidence coverage, requirement classifications, question priorities, and how to use each workspace section. Try one of the suggested questions below.',
+    text: 'No active project analysis is loaded. Open a project, then ask about its requirements, evidence, budget, deadline, or missing decisions.',
     mode: 'offline',
   }
 }
