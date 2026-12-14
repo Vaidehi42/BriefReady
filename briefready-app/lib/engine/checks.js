@@ -173,7 +173,27 @@
 
   function conflicts(ctx) {
     const found = [];
+    const SUPERSEDE = /\b(?:update:|clarification:|please\s+ignore|instead(?:\s+of)?|we\s+now\s+(?:want|need)|no\s+longer|supersede(?:s|d)?|changed\s+to|replacing)\b/i;
+    const phaseHint = (s) => {
+      const around = ctx.text.slice(Math.max(0, s - 70), Math.min(ctx.text.length, s + 90)).toLowerCase();
+      if (/\b(?:future\s+phase|phase\s*2|later\s+phase|next\s+phase|after\s+launch|v2)\b/.test(around)) return 'future';
+      if (/\b(?:at\s+launch|for\s+launch|mvp|phase\s*1|first\s+release|go[\s-]?live)\b/.test(around)) return 'launch';
+      return 'general';
+    };
+    const laterSupersedes = (a, b) => {
+      const later = a.s <= b.s ? b : a;
+      const window = ctx.text.slice(Math.max(0, later.s - 90), Math.min(ctx.text.length, later.e + 50));
+      return SUPERSEDE.test(window);
+    };
+    const differentPhase = (a, b) => {
+      const pa = phaseHint(a.s), pb = phaseHint(b.s);
+      return pa !== 'general' && pb !== 'general' && pa !== pb;
+    };
     const add = (topic, a, b, question) => {
+      if (laterSupersedes(a, b) || differentPhase(a, b)) return;
+      const qa = ctx.text.slice(a.s, a.e).replace(/\s+/g, ' ').trim().toLowerCase();
+      const qb = ctx.text.slice(b.s, b.e).replace(/\s+/g, ' ').trim().toLowerCase();
+      if (qa && qa === qb) return;
       found.push({ topic, a, b });
       [a, b].forEach((x) => { if (x.cand) downgrade(x.cand, 'Conflicts with another statement in the request (' + topic + ').', { qkey: 'conflict:' + topic, noQuestion: true }); });
       ctx.contras.push({ topic, quote_a: ctx.text.slice(a.s, a.e), quote_b: ctx.text.slice(b.s, b.e), start_a: a.s, end_a: a.e, start_b: b.s, end_b: b.e, question });
@@ -211,11 +231,13 @@
     const buds = ctx.cands.filter((c) => c.key === 'budget' && c.status === 'Confirmed');
     if (buds.length > 1) {
       const norm = (v) => String(v).replace(/[^\d.kK]/g, '').toLowerCase();
-      const ctxSlice = (c) => ctx.text.slice(Math.max(0, c.start - 30), Math.min(ctx.text.length, c.end + 20)).toLowerCase();
-      const isMax = (c) => /\b(?:max|maximum|ceiling|up\s+to|cap)\b/.test(ctxSlice(c));
-      const isAlloc = (c) => /\b(?:allocated|currently\s+allocated|initial\s+allocation|spent|phase\s*1)\b/.test(ctxSlice(c));
+      const ctxSlice = (c) => ctx.text.slice(Math.max(0, c.start - 40), Math.min(ctx.text.length, c.end + 24)).toLowerCase();
+      const isMax = (c) => /\b(?:max|maximum|ceiling|up\s+to|cap|not\s+to\s+exceed)\b/.test(ctxSlice(c));
+      const isAlloc = (c) => /\b(?:allocated|currently\s+allocated|initial\s+allocation|spent|phase\s*1|earmarked)\b/.test(ctxSlice(c));
+      const isEstimate = (c) => /\b(?:estimate|estimated|approx(?:imately)?|around|roughly)\b/.test(ctxSlice(c));
       const compatibleMaxAlloc = (isMax(buds[0]) && isAlloc(buds[1])) || (isMax(buds[1]) && isAlloc(buds[0]));
-      if (norm(buds[0].value) !== norm(buds[1].value) && !compatibleMaxAlloc) {
+      const compatibleEstimate = isEstimate(buds[0]) || isEstimate(buds[1]);
+      if (norm(buds[0].value) !== norm(buds[1].value) && !compatibleMaxAlloc && !compatibleEstimate) {
         add('Budget', { s: buds[0].start, e: buds[0].end, cand: buds[0] }, { s: buds[1].start, e: buds[1].end, cand: buds[1] },
           'The request gives two budget figures (' + buds[0].value + ' and ' + buds[1].value + '). Which is the real budget?');
       }
@@ -242,7 +264,7 @@
     }
 
     const codMatch = /\b(?:cash\s+on\s+delivery|cod)\b/i.exec(ctx.text);
-    const onlineOnlyMatch = /\b(?:online[- ]only\s+(?:checkout|payments?)|prepaid[- ]only|no\s+cod|no\s+cash\s+on\s+delivery)\b/i.exec(ctx.text);
+    const onlineOnlyMatch = /\b(?:online[- ]only\s+(?:checkout|payments?)|(?:checkout|payments?)\s+(?:must\s+(?:be|support)\s+)?(?:online[- ]only|online\s+payments?\s+only)|online\s+payments?\s+only|prepaid[- ]only|no\s+cod|no\s+cash\s+on\s+delivery)\b/i.exec(ctx.text);
     if (codMatch && onlineOnlyMatch && !found.some((f) => f.topic === 'Payment method')) {
       add(
         'Payment method',

@@ -1,8 +1,9 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, Maximize2, MessageSquare, Minimize2, Send, Trash2, X } from 'lucide-react'
-import { askBriefAssistAI } from '@/lib/api'
+import { ArrowRight, Loader2, Maximize2, MessageSquare, Minimize2, Send, Trash2, X } from 'lucide-react'
+import { ApiError, askBriefAssistAI } from '@/lib/api'
+import { buildProjectAssistPayload, parseAssistAiResponse } from '@/lib/assist-context'
 import {
   answerOffline,
   getSuggestedQuestions,
@@ -10,6 +11,14 @@ import {
   type AssistantMessage,
 } from '@/lib/assistant'
 import { cn } from '@/lib/utils'
+
+function formatAnswer(text: string) {
+  return text.split(/\n{2,}/).map((block, index) => (
+    <p key={index} className="whitespace-pre-wrap">
+      {block}
+    </p>
+  ))
+}
 
 export function BriefAssist({
   context,
@@ -34,10 +43,16 @@ export function BriefAssist({
   const [loadingAI, setLoadingAI] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
 
-  // Reset conversation when switching projects
   useEffect(() => {
     setMessages([])
   }, [context.projectTitle])
+
+  const pushAssistant = (msg: AssistantMessage) => {
+    setMessages((prev) => [...prev, msg])
+    requestAnimationFrame(() => {
+      scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
+    })
+  }
 
   const sendQuestion = async (text: string) => {
     const trimmed = text.trim()
@@ -52,67 +67,53 @@ export function BriefAssist({
     setInput('')
 
     if (context.mode === 'deterministic') {
-      const offline = answerOffline(trimmed, context)
-      const botMsg: AssistantMessage = {
+      const offline = answerOffline(trimmed, { ...context, pendingQuestion: trimmed })
+      pushAssistant({
         id: `a-${Date.now() + 1}`,
         role: 'assistant',
         text: offline.text,
         evidenceRef: offline.evidenceRef,
+        evidenceRefs: offline.evidenceRef ? [offline.evidenceRef] : undefined,
         action: offline.action,
         mode: 'offline',
-      }
-      setMessages((prev) => [...prev, botMsg])
-      requestAnimationFrame(() => {
-        scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
       })
       return
     }
 
-    // Hybrid AI fallback for complex natural-language questions when AI mode is active
     setLoadingAI(true)
     try {
-      const res = await askBriefAssistAI(trimmed, {
-        tab: context.tab,
-        projectTitle: context.projectTitle,
-        statusCounts: context.statusCounts,
-        evidenceCoveragePct: context.evidenceCoveragePct,
-        readiness: context.readinessLabel,
-        selectedItem: context.selectedItem
-          ? {
-              id: context.selectedItem.id,
-              text: context.selectedItem.text,
-              status: context.selectedItem.status,
-              source_quote: context.selectedItem.source_quote,
-            }
-          : null,
+      const payload = buildProjectAssistPayload({ ...context, pendingQuestion: trimmed }, context.analysis)
+      const res = await askBriefAssistAI(trimmed, payload as unknown as Record<string, unknown>)
+      const parsed = parseAssistAiResponse(res.answer, context.analysis?.items ?? [])
+      pushAssistant({
+        id: `a-${Date.now() + 1}`,
+        role: 'assistant',
+        text: parsed.answer,
+        evidenceRef: parsed.citations[0],
+        evidenceRefs: parsed.citations,
+        action: parsed.action ?? undefined,
+        mode: 'ai',
       })
-      setMessages((prev) => [
-        ...prev,
-        { id: `a-${Date.now() + 1}`, role: 'assistant', text: res.answer, mode: 'ai' },
-      ])
     } catch (e) {
-      console.error('BriefAssist AI call failed:', e)
-      const offline = answerOffline(trimmed, context)
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `a-${Date.now() + 1}`,
-          role: 'assistant',
-          text: `AI assistant is currently unavailable. Offline fallback: ${offline.text}`,
-          mode: 'offline',
-        },
-      ])
+      const offline = answerOffline(trimmed, { ...context, pendingQuestion: trimmed })
+      const detail = e instanceof ApiError ? e.detail : 'AI assistant is currently unavailable.'
+      pushAssistant({
+        id: `a-${Date.now() + 1}`,
+        role: 'assistant',
+        text: `${detail}\n\nOffline fallback: ${offline.text}`,
+        evidenceRef: offline.evidenceRef,
+        evidenceRefs: offline.evidenceRef ? [offline.evidenceRef] : undefined,
+        action: offline.action,
+        mode: 'offline',
+      })
     } finally {
       setLoadingAI(false)
-      requestAnimationFrame(() => {
-        scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
-      })
     }
   }
 
   useEffect(() => {
     if (pendingPrompt && open) {
-      sendQuestion(pendingPrompt)
+      void sendQuestion(pendingPrompt)
       onConsumePendingPrompt()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -126,7 +127,7 @@ export function BriefAssist({
         type="button"
         onClick={() => onOpenChange(true)}
         aria-label="Open BriefAssist"
-        className="fixed bottom-5 right-5 z-40 inline-flex h-11 items-center gap-2 rounded-full bg-[#0B1F3A] px-4 text-xs font-medium text-white shadow-lg transition-transform hover:scale-[1.02] hover:bg-[#1D4ED8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8]"
+        className="fixed bottom-5 right-5 z-40 inline-flex h-11 items-center gap-2 rounded-full bg-navy px-4 text-xs font-medium text-white shadow-paper transition-transform hover:scale-[1.02] hover:bg-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
         <MessageSquare className="size-4" aria-hidden="true" />
         <span>BriefAssist</span>
@@ -136,18 +137,18 @@ export function BriefAssist({
 
   return (
     <section
-      aria-label="BriefAssist product assistant"
+      aria-label="BriefAssist project copilot"
       className={cn(
-        'fixed bottom-5 right-5 z-50 flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl transition-all',
-        expanded ? 'h-[min(78svh,640px)] w-[min(92vw,520px)]' : 'h-[min(70svh,500px)] w-[min(92vw,380px)]',
+        'fixed bottom-5 right-5 z-50 flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-paper transition-all',
+        expanded ? 'h-[min(78svh,640px)] w-[min(92vw,520px)]' : 'h-[min(70svh,520px)] w-[min(92vw,400px)]',
       )}
     >
-      {/* Compact Navy Header */}
-      <header className="flex items-center justify-between gap-2 bg-[#0B1F3A] px-4 py-3 text-white">
+      <header className="flex items-center justify-between gap-2 bg-navy px-4 py-3 text-white">
         <div className="min-w-0">
           <h2 className="text-sm font-semibold leading-tight">BriefAssist</h2>
           <p className="truncate text-[11px] text-white/70">
-            Your project clarity assistant · {context.projectTitle}
+            Grounded in {context.projectTitle}
+            {context.mode === 'ai' ? ' · Gemini' : ' · Offline'}
           </p>
         </div>
         <div className="flex items-center gap-1">
@@ -183,11 +184,11 @@ export function BriefAssist({
         </div>
       </header>
 
-      {/* Scrollable Conversation Area */}
-      <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto bg-input p-3.5 text-xs">
+      <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto bg-ice/40 p-3.5 text-xs dark:bg-input/30">
         {messages.length === 0 && (
-          <div className="rounded-lg border border-border bg-card p-3 text-muted-foreground">
-            Ask about your project readiness, evidence coverage, why a requirement was flagged, or how to use BriefReady.
+          <div className="rounded-lg border border-border bg-card p-3 leading-relaxed text-muted-foreground">
+            Ask about this project’s requirements, evidence, contradictions, budget, deadline, or missing decisions.
+            Answers stay grounded in the active brief.
           </div>
         )}
 
@@ -195,36 +196,42 @@ export function BriefAssist({
           <div key={m.id} className={cn('flex flex-col gap-1.5', m.role === 'user' ? 'items-end' : 'items-start')}>
             <div
               className={cn(
-                'max-w-[90%] rounded-lg px-3 py-2 leading-relaxed',
+                'max-w-[92%] rounded-lg px-3 py-2 leading-relaxed',
                 m.role === 'user'
-                  ? 'bg-[#1D4ED8] text-white'
-                  : 'border border-border bg-card text-foreground',
+                  ? 'bg-primary text-white'
+                  : 'border border-border bg-card text-foreground shadow-hairline',
               )}
             >
-              <p>{m.text}</p>
+              {m.role === 'assistant' && (
+                <p className="mb-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                  {m.mode === 'ai' ? 'Gemini' : 'Offline'}
+                </p>
+              )}
+              <div className="space-y-2">{formatAnswer(m.text)}</div>
 
-              {m.evidenceRef && (
+              {(m.evidenceRefs ?? (m.evidenceRef ? [m.evidenceRef] : [])).map((ref) => (
                 <button
+                  key={`${m.id}-${ref.id}`}
                   type="button"
-                  onClick={() => onSelectEvidence(m.evidenceRef!.id)}
+                  onClick={() => onSelectEvidence(ref.id)}
                   className="mt-2 block text-left"
                 >
                   <span
                     className={cn(
                       'inline text-[11px]',
-                      m.evidenceRef.status === 'Confirmed' ? 'marker-confirmed' : 'marker-unclear',
+                      ref.status === 'Confirmed' ? 'marker-confirmed' : 'marker-unclear',
                     )}
                   >
-                    &ldquo;{m.evidenceRef.quote}&rdquo;
+                    {ref.id}: “{ref.quote}”
                   </span>
                 </button>
-              )}
+              ))}
 
               {m.action && (
                 <button
                   type="button"
                   onClick={() => onNavigate(m.action!.tab)}
-                  className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-[#1D4ED8] hover:underline"
+                  className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
                 >
                   {m.action.label}
                   <ArrowRight className="size-3" aria-hidden="true" />
@@ -233,27 +240,32 @@ export function BriefAssist({
             </div>
           </div>
         ))}
+
+        {loadingAI && (
+          <div className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-[11px] text-muted-foreground">
+            <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+            Reading the active project…
+          </div>
+        )}
       </div>
 
-      {/* Suggested Question Chips */}
       <div className="flex flex-wrap gap-1.5 border-t border-border bg-card px-3 py-2">
         {suggestions.map((s) => (
           <button
             key={s}
             type="button"
-            onClick={() => sendQuestion(s)}
-            className="rounded-md border border-border bg-input px-2 py-1 text-[11px] text-foreground hover:border-[#1D4ED8] hover:bg-accent"
+            onClick={() => void sendQuestion(s)}
+            className="rounded-md border border-border bg-input px-2 py-1 text-[11px] text-foreground hover:border-primary hover:bg-accent"
           >
             {s}
           </button>
         ))}
       </div>
 
-      {/* Input */}
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          sendQuestion(input)
+          void sendQuestion(input)
         }}
         className="flex items-center gap-2 border-t border-border bg-card p-2.5"
       >
@@ -261,17 +273,17 @@ export function BriefAssist({
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask BriefAssist..."
+          placeholder="Ask about this project…"
           aria-label="Ask BriefAssist"
-          className="h-8 flex-1 rounded-md border border-border bg-input px-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-[#1D4ED8] focus:bg-card focus:outline-none"
+          className="h-9 flex-1 rounded-md border border-border bg-input px-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:bg-card focus:outline-none"
         />
         <button
           type="submit"
-          disabled={!input.trim()}
+          disabled={!input.trim() || loadingAI}
           aria-label="Send message"
-          className="inline-flex size-8 items-center justify-center rounded-md bg-[#1D4ED8] text-white hover:bg-[#1E40AF] disabled:opacity-50"
+          className="inline-flex size-9 items-center justify-center rounded-md bg-primary text-white hover:bg-[#1E40AF] disabled:opacity-50"
         >
-          <Send className="size-3.5" aria-hidden="true" />
+          {loadingAI ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <Send className="size-3.5" aria-hidden="true" />}
         </button>
       </form>
     </section>
