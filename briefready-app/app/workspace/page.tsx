@@ -3,7 +3,7 @@ import { WorkspaceShell } from '@/components/workspace/workspace-shell'
 
 export const metadata: Metadata = {
   title: 'Analysis workspace — BriefReady',
-  description: 'Evidence Explorer, contradictions, clarification questions, structured brief and deliverables for a client project.',
+  description: 'Evidence & Verify, contradictions, clarification questions, structured brief and deliverables for a client project.',
 }
 
 export default function WorkspacePage() {
