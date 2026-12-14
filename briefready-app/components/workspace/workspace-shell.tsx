@@ -145,6 +145,31 @@ export type WorkflowTab =
 
 export type ViewId = WorkflowTab
 
+const VALID_WORKFLOW_TABS: ReadonlySet<string> = new Set<WorkflowTab>([
+  'projects',
+  'new-analysis',
+  'overview',
+  'requirements',
+  'evidence',
+  'verification',
+  'questions',
+  'brief',
+  'deliverables',
+  'readiness',
+  'scope-changes',
+  'client-collaboration',
+  'communication',
+  'exports',
+  'history',
+  'profile',
+  'preferences',
+  'account',
+])
+
+function isValidWorkflowTab(t: string | null): t is WorkflowTab {
+  return Boolean(t && VALID_WORKFLOW_TABS.has(t))
+}
+
 function projectToSavedReview(project: Project): SavedReview {
   return {
     id: project.id,
@@ -488,7 +513,8 @@ export function WorkspaceShell() {
   const [versionEvents, setVersionEvents] = useState<ProjectActivityEvent[]>([])
   const [reviewId, setReviewId] = useState<string>(() => `rev-${Date.now()}`)
 
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [ready, setReady] = useState(false)
   const [analyzing, setAnalyzing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [reanalysisError, setReanalysisError] = useState<string | null>(null)
@@ -638,8 +664,16 @@ export function WorkspaceShell() {
   )
 
  useEffect(() => {
+  const params = new URLSearchParams(window.location.search)
+  const urlTab = params.get('tab')
+  if (isValidWorkflowTab(urlTab)) {
+    setTab(urlTab)
+  } else if (params.get('project')) {
+    setTab('overview')
+  }
+
   setDemoMode(
-    new URLSearchParams(window.location.search).get('demo') === '1'
+    params.get('demo') === '1'
   )
 
   try {
@@ -653,6 +687,8 @@ export function WorkspaceShell() {
   } catch {
     setExamples([])
   }
+
+  setReady(true)
 }, [])
 
 
@@ -681,6 +717,14 @@ export function WorkspaceShell() {
     initializedSessionRef.current = sessionKey
     setSession(activeSession)
     setMode(activeSession.preferences.defaultAnalysisEngine)
+    const initialParams = new URLSearchParams(window.location.search)
+    const urlTab = initialParams.get('tab')
+    const urlProject = initialParams.get('project')
+    if (isValidWorkflowTab(urlTab)) {
+      setTab(urlTab)
+    } else if (urlProject) {
+      setTab('overview')
+    }
     setLoading(true)
 
     void (async () => {
@@ -713,15 +757,6 @@ export function WorkspaceShell() {
             ? remoteProjects.find((p) => p.id === requestedProjectId)
             : null
 
-          const VALID_TABS: WorkflowTab[] = [
-            'projects', 'new-analysis', 'overview', 'requirements', 'evidence',
-            'verification', 'questions', 'client-collaboration', 'brief',
-            'deliverables', 'readiness', 'scope-changes', 'communication',
-            'exports', 'history', 'profile', 'account',
-          ]
-          const isValidTab = (t: string | null): t is WorkflowTab =>
-            Boolean(t && (VALID_TABS as string[]).includes(t))
-
           if (requestedProject) {
             setPrivateSession(false)
             setAnalysis(requestedProject.analysisResult)
@@ -749,13 +784,13 @@ export function WorkspaceShell() {
               method: activeSession.preferences.defaultAnalysisEngine,
               readinessLabel: requestedProject.readinessLabel,
             })
-            setTab(isValidTab(requestedTab) ? requestedTab : 'overview')
+            setTab(isValidWorkflowTab(requestedTab) ? requestedTab : 'overview')
             setLoading(false)
             return
           }
 
           await loadSample('deterministic', activeSession.user.id, activeSession.isDemo)
-          if (isValidTab(requestedTab)) {
+          if (isValidWorkflowTab(requestedTab)) {
             setTab(requestedTab)
           }
           return
@@ -764,14 +799,8 @@ export function WorkspaceShell() {
         const demoParams = new URLSearchParams(window.location.search)
         const demoTab = demoParams.get('tab')
         const demoProject = demoParams.get('project')
-        const VALID_DEMO_TABS: WorkflowTab[] = [
-          'projects', 'new-analysis', 'overview', 'requirements', 'evidence',
-          'verification', 'questions', 'client-collaboration', 'brief',
-          'deliverables', 'readiness', 'scope-changes', 'communication',
-          'exports', 'history', 'profile', 'preferences', 'account',
-        ]
-        if (demoTab && (VALID_DEMO_TABS as string[]).includes(demoTab)) {
-          setTab(demoTab as WorkflowTab)
+        if (isValidWorkflowTab(demoTab)) {
+          setTab(demoTab)
         } else if (demoProject) {
           setTab('overview')
         }
@@ -1721,6 +1750,8 @@ export function WorkspaceShell() {
     }}
   />
 )
+
+  if (!ready) return <div className="flex min-h-svh items-center justify-center bg-background"><Loader2 className="size-6 animate-spin text-[#3B5BDB]" aria-hidden="true" /></div>
 
   return (
     <div className={cn('flex min-h-svh bg-background text-foreground', darkMode ? 'dark' : 'light')}>
