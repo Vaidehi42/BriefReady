@@ -1779,7 +1779,7 @@ export function WorkspaceShell() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 lg:flex-nowrap">
             <button
               type="button"
               onClick={toggleTheme}
@@ -1791,7 +1791,7 @@ export function WorkspaceShell() {
             </button>
             {!session.isDemo && projectMeta?.id && projectMeta.id !== 'sample-demo' && saveStatus !== 'idle' && (
               <span
-                className={`inline-flex h-8 items-center rounded-md border px-2.5 text-xs font-medium ${
+                className={`inline-flex h-8 shrink-0 items-center rounded-md border px-2 text-[11px] font-medium ${
                   saveStatus === 'error'
                     ? 'border-destructive/40 bg-destructive/10 text-destructive'
                     : saveStatus === 'saving'
@@ -1995,6 +1995,7 @@ export function WorkspaceShell() {
                       contradictions={analysis.contradictions}
                       selectedId={selectedReqId}
                       onSelect={selectRequirement}
+                      onSelectContradiction={selectRequirement}
                     />
                     {analysis.contradictions.length > 0 && (
                       <section className="flex flex-col gap-3">
@@ -2408,7 +2409,7 @@ export function WorkspaceShell() {
                       </button>
                       {!session.isDemo && projectMeta?.id && projectMeta.id !== 'sample-demo' && saveStatus !== 'idle' && (
               <span
-                className={`inline-flex h-8 items-center rounded-md border px-2.5 text-xs font-medium ${
+                className={`inline-flex h-8 shrink-0 items-center rounded-md border px-2 text-[11px] font-medium ${
                   saveStatus === 'error'
                     ? 'border-destructive/40 bg-destructive/10 text-destructive'
                     : saveStatus === 'saving'
@@ -2492,7 +2493,7 @@ export function WorkspaceShell() {
 
               {!session.isDemo && projectMeta?.id && projectMeta.id !== 'sample-demo' && saveStatus !== 'idle' && (
               <span
-                className={`inline-flex h-8 items-center rounded-md border px-2.5 text-xs font-medium ${
+                className={`inline-flex h-8 shrink-0 items-center rounded-md border px-2 text-[11px] font-medium ${
                   saveStatus === 'error'
                     ? 'border-destructive/40 bg-destructive/10 text-destructive'
                     : saveStatus === 'saving'

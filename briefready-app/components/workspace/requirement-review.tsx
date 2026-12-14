@@ -12,11 +12,13 @@ export function RequirementReview({
   contradictions = [],
   selectedId,
   onSelect,
+  onSelectContradiction,
 }: {
   items: RequirementItem[]
   contradictions?: Contradiction[]
   selectedId: string | null
   onSelect: (id: string) => void
+  onSelectContradiction?: (id: string) => void
 }) {
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<Status | 'all' | 'contradictions'>('all')
@@ -132,7 +134,11 @@ export function RequirementReview({
             contradictions.map((c, idx) => (
               <div
                 key={`${c.topic}-${idx}`}
-                className="rounded-lg border border-purple-500/40 bg-purple-500/5 p-4 text-sm"
+                onClick={() => onSelectContradiction?.(c.id)}
+                className={cn(
+                  'rounded-lg border border-purple-500/40 bg-purple-500/5 p-4 text-sm transition-colors',
+                  onSelectContradiction && 'cursor-pointer hover:bg-purple-500/10',
+                )}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-purple-500/40 bg-purple-500/10 px-2.5 py-0.5 text-xs font-semibold text-purple-700 dark:text-purple-300">
