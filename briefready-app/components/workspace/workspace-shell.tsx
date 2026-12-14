@@ -1992,6 +1992,7 @@ export function WorkspaceShell() {
                   <div className="flex flex-col gap-6">
                     <RequirementReview
                       items={analysis.items}
+                      contradictions={analysis.contradictions}
                       selectedId={selectedReqId}
                       onSelect={selectRequirement}
                     />
@@ -2312,6 +2313,10 @@ export function WorkspaceShell() {
                     </span>
                     <span className="inline-flex items-center gap-1.5">
                       <span className="h-2.5 w-3.5 rounded-[2px] bg-[#FCA5A5]" aria-hidden="true" />
+                      Missing
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-3.5 rounded-[2px] bg-[#D8B4FE]" aria-hidden="true" />
                       Contradiction
                     </span>
                   </div>

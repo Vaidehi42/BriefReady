@@ -516,13 +516,15 @@
       addM('features', 'Features: no functions are stated', 'The request names no features such as forms, payments, login or search.', 'Feature');
     }
     if (web) {
-      const hasPages = ctx.pageCount !== null || ctx.pageList || ctx.confirmedField('pages').length > 0;
+      const namedPageHits = (ctx.w.match(/\b(?:homepage|home\s+page|catalogue|catalog|product\s+details?|cart|checkout|about\s+us|contact\s+us|faq|pricing|landing\s+page)\b/gi) || []).length;
+      const hasPages = ctx.pageCount !== null || ctx.pageList || ctx.confirmedField('pages').length > 0 || namedPageHits >= 2;
       if (!hasPages && !ctx.hasKey('pages')) addM('pages', 'Pages: how many, and which?', 'No page count or page list is given.', 'Scope');
-      else if (ctx.pageCount !== null && !ctx.pageList && !ctx.confirmedField('pages').some((c) => c.namedPage) && !ctx.hasKey('pages', 'Unclear')) {
+      else if (ctx.pageCount !== null && !ctx.pageList && namedPageHits < 2 && !ctx.confirmedField('pages').some((c) => c.namedPage) && !ctx.hasKey('pages', 'Unclear')) {
         addM('pages', 'Pages: which ones?', 'A page count is given but the pages are not named.', 'Scope');
       }
     }
-    if ((web || t === 'other') && !has('content')) addM('content', 'Content: who provides text, images and logo?', 'The request does not say who writes or supplies the content.', 'Responsibility');
+    const hasContentOwnership = has('content') || /\b(?:we\s+will\s+provide|we'll\s+provide|client\s+will\s+provide|will\s+supply|provide\s+product\s+images|product\s+images\s+and\s+descriptions)\b/i.test(ctx.w);
+    if ((web || t === 'other') && !hasContentOwnership) addM('content', 'Content: who provides text, images and logo?', 'The request does not say who writes or supplies the content.', 'Responsibility');
     if ((web || app) && !has('technology')) addM('technology', 'Platform / technology: not stated', 'No platform (e.g. WordPress, Shopify, custom code) or tech stack is named.', 'Technology');
     if ((web || app) && !has('hosting')) addM('hosting', 'Hosting & domain: who provides them?', 'Hosting and domain name are not mentioned.', 'Responsibility');
     if (!ctx.has((c) => c.category === 'Deadline')) addM('deadline', 'Deadline: no date or timeframe', 'No delivery date, timeframe or milestone appears in the request.', 'Deadline');
@@ -542,8 +544,10 @@
       addM('products', 'Catalogue: number of products and who supplies product data', 'A shop is requested but not how many products it holds or who enters them.', 'Scope');
     }
     if (feat('Multiple languages')) {
+      const multilingualDeferred = /\b(?:multilingual|multi-?lingual|multiple\s+languages)[^.;\n]{0,40}\b(?:future\s+phase|phase\s*2|later\s+phase|next\s+phase|v2)\b/i.test(ctx.w)
+        || /\b(?:future\s+phase|phase\s*2|later\s+phase|next\s+phase|v2)\b[^.;\n]{0,40}\b(?:multilingual|multi-?lingual|multiple\s+languages)\b/i.test(ctx.w);
       const langs = (ctx.w.match(/\b(?:english|spanish|french|german|hindi|marathi|arabic|chinese|japanese|portuguese|italian|russian|tamil|bengali|urdu|dutch|korean)\b/gi) || []).map((x) => x.toLowerCase());
-      if (U.uniq(langs).length < 2 && !ctx.hasKey('qty:languages') && !ctx.hasKey('qty:language')) {
+      if (!multilingualDeferred && U.uniq(langs).length < 2 && !ctx.hasKey('qty:languages') && !ctx.hasKey('qty:language')) {
         addM('languages', 'Languages: which ones?', 'Multiple languages are requested but not named, nor who translates.', 'Feature');
       }
     }

@@ -280,3 +280,17 @@ test('GlowCart budget max vs allocated is not a contradiction', () => {
   const r = pipeline.analyze('Maximum budget: ₹50,000. Currently allocated: ₹35,000.')
   assert.equal(r.contradictions.some((c) => c.topic === 'Budget'), false)
 })
+
+test('GlowCart COD vs online-only checkout is flagged as a Payment method contradiction', () => {
+  const res = pipeline.analyze('Customers want Cash on Delivery, but checkout should be online-only checkout via Razorpay.')
+  assert.ok(res.contradictions.some((c) => c.topic === 'Payment method'))
+})
+
+test('GlowCart named pages, content ownership, and deferred multilingual are not flagged Missing', () => {
+  const res = pipeline.analyze(
+    'We need an e-commerce store with homepage, catalogue, product details, cart, and checkout. We will provide product images and descriptions. Multilingual support is planned for a future phase.'
+  )
+  assert.ok(!res.items.some((m) => m.status === 'Missing' && m.key === 'pages'))
+  assert.ok(!res.items.some((m) => m.status === 'Missing' && m.key === 'content'))
+  assert.ok(!res.items.some((m) => m.status === 'Missing' && m.key === 'languages'))
+})

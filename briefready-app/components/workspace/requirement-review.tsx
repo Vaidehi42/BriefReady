@@ -3,21 +3,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
 import { StatusBadge } from '@/components/brand/status-badge'
-import { normalizeStatus, type RequirementItem } from '@/lib/api'
+import { normalizeStatus, type Contradiction, type RequirementItem } from '@/lib/api'
 import { STATUS_META, STATUS_ORDER, type Status } from '@/lib/status'
 import { cn } from '@/lib/utils'
 
 export function RequirementReview({
   items,
+  contradictions = [],
   selectedId,
   onSelect,
 }: {
   items: RequirementItem[]
+  contradictions?: Contradiction[]
   selectedId: string | null
   onSelect: (id: string) => void
 }) {
   const [query, setQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState<Status | 'all'>('all')
+  const [statusFilter, setStatusFilter] = useState<Status | 'all' | 'contradictions'>('all')
   const [categoryFilter, setCategoryFilter] = useState<string>('all')
   const tableRef = useRef<HTMLTableSectionElement>(null)
 
@@ -76,7 +78,7 @@ export function RequirementReview({
             >
               All ({items.length})
             </button>
-            {STATUS_ORDER.filter((s) => s !== 'missing').map((s) => (
+            {STATUS_ORDER.map((s) => (
               <button
                 key={s}
                 type="button"
@@ -86,9 +88,21 @@ export function RequirementReview({
                   statusFilter === s ? 'bg-[#0B1F3A] text-white' : 'text-muted-foreground hover:text-foreground',
                 )}
               >
-                {STATUS_META[s].label}
+                {STATUS_META[s].label} ({items.filter((i) => normalizeStatus(i.status) === s).length})
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => setStatusFilter('contradictions')}
+              className={cn(
+                'rounded px-2 py-1 text-[11px] font-medium transition-colors',
+                statusFilter === 'contradictions'
+                  ? 'bg-purple-700 text-white'
+                  : 'text-purple-700 hover:bg-purple-500/10 dark:text-purple-300',
+              )}
+            >
+              Contradictions ({contradictions.length})
+            </button>
           </div>
 
           <select
@@ -108,6 +122,38 @@ export function RequirementReview({
       </div>
 
       {/* Compact Data Table */}
+      {statusFilter === 'contradictions' ? (
+        <div className="space-y-3">
+          {contradictions.length === 0 ? (
+            <div className="rounded-lg border border-border bg-card p-6 text-center text-sm text-muted-foreground">
+              No contradictions detected in this project.
+            </div>
+          ) : (
+            contradictions.map((c, idx) => (
+              <div
+                key={`${c.topic}-${idx}`}
+                className="rounded-lg border border-purple-500/40 bg-purple-500/5 p-4 text-sm"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-purple-500/40 bg-purple-500/10 px-2.5 py-0.5 text-xs font-semibold text-purple-700 dark:text-purple-300">
+                    Contradiction · {c.topic}
+                  </span>
+                </div>
+                <div className="mt-3 grid gap-2 md:grid-cols-2">
+                  <div className="rounded border border-border bg-card p-2.5 text-xs">
+                    <div className="font-semibold text-muted-foreground">Statement A</div>
+                    <p className="mt-1 italic text-foreground">&ldquo;{c.quote_a}&rdquo;</p>
+                  </div>
+                  <div className="rounded border border-border bg-card p-2.5 text-xs">
+                    <div className="font-semibold text-muted-foreground">Statement B</div>
+                    <p className="mt-1 italic text-foreground">&ldquo;{c.quote_b}&rdquo;</p>
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      ) : (
       <div className="overflow-hidden rounded-lg border border-border bg-card">
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
@@ -157,6 +203,7 @@ export function RequirementReview({
           </table>
         </div>
       </div>
+      )}
     </div>
   )
 }

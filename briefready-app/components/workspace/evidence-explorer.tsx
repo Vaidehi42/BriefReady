@@ -124,6 +124,10 @@ export function EvidenceExplorer({
               </span>
               <span className="inline-flex items-center gap-1">
                 <span className="h-2.5 w-3 rounded-[2px] bg-[#FCA5A5]" aria-hidden="true" />
+                Missing
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2.5 w-3 rounded-[2px] bg-[#D8B4FE]" aria-hidden="true" />
                 Contradiction
               </span>
               <span className="font-mono text-[11px] text-muted-foreground">{originalText.length} chars</span>

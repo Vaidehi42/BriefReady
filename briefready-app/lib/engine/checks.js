@@ -241,6 +241,17 @@
       );
     }
 
+    const codMatch = /\b(?:cash\s+on\s+delivery|cod)\b/i.exec(ctx.text);
+    const onlineOnlyMatch = /\b(?:online[- ]only\s+(?:checkout|payments?)|prepaid[- ]only|no\s+cod|no\s+cash\s+on\s+delivery)\b/i.exec(ctx.text);
+    if (codMatch && onlineOnlyMatch && !found.some((f) => f.topic === 'Payment method')) {
+      add(
+        'Payment method',
+        { s: codMatch.index, e: codMatch.index + codMatch[0].length },
+        { s: onlineOnlyMatch.index, e: onlineOnlyMatch.index + onlineOnlyMatch[0].length },
+        'The request mentions both Cash on Delivery and online-only checkout. Should Cash on Delivery be supported at launch?',
+      );
+    }
+
     const NUM_MAP = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, fourteen: 14, thirty: 30 };
     const UNIT_DAYS = { hour: 1 / 24, hours: 1 / 24, day: 1, days: 1, week: 7, weeks: 7, month: 30, months: 30 };
     const toDays = (tok, unit) => {
