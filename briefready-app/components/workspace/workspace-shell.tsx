@@ -1386,7 +1386,15 @@ export function WorkspaceShell() {
               <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-white/65">
                 {projectMeta.description}
               </p>
-              <p className="mt-1.5 text-[10px] font-medium text-white/55">{projectMeta.readinessLabel}</p>
+              <p className="mt-1.5 flex items-center gap-1.5 text-[10px] font-medium text-white/55">
+                <span
+                  aria-hidden="true"
+                  className="inline-flex size-3.5 shrink-0 items-center justify-center rounded-full bg-amber-500 text-[9px] font-bold leading-none text-[#0B1F3A]"
+                >
+                  !
+                </span>
+                {projectMeta.readinessLabel}
+              </p>
             </div>
           )}
         </div>
@@ -1815,39 +1823,39 @@ export function WorkspaceShell() {
 
       {/* Main Content + Header */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-2.5 md:px-6">
+        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-border/80 bg-card/95 px-4 py-3 backdrop-blur-sm md:px-6">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
               aria-label="Open navigation"
-              className="inline-flex size-8 items-center justify-center rounded-md border border-border text-foreground lg:hidden"
+              className="inline-flex size-8 items-center justify-center rounded-lg border border-border text-foreground hover:bg-accent lg:hidden"
             >
               <Menu className="size-4" aria-hidden="true" />
             </button>
             <div className="min-w-0">
-              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <p className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
                 <span className="truncate max-w-[200px] sm:max-w-xs">{projectMeta?.name || 'BriefReady'}</span>
                 <span aria-hidden="true">/</span>
-                <span className="text-foreground">{TAB_META[tab].title}</span>
+                <span className="text-foreground/80">{TAB_META[tab].title}</span>
               </p>
               <h1 className="truncate text-lg font-semibold tracking-tight text-foreground">{TAB_META[tab].title}</h1>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 lg:flex-nowrap">
+          <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
               title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="inline-flex size-8 items-center justify-center rounded-md border border-border bg-card text-foreground hover:bg-accent"
+              className="inline-flex size-8 items-center justify-center rounded-lg border border-border bg-card text-foreground shadow-xs transition hover:bg-accent"
             >
               {darkMode ? <Sun className="size-3.5" aria-hidden="true" /> : <Moon className="size-3.5" aria-hidden="true" />}
             </button>
             {!session.isDemo && projectMeta?.id && projectMeta.id !== 'sample-demo' && saveStatus !== 'idle' && (
               <span
-                className={`inline-flex h-8 shrink-0 items-center rounded-md border px-2 text-[11px] font-medium ${
+                className={`inline-flex h-8 shrink-0 items-center rounded-full border px-2.5 text-[11px] font-medium ${
                   saveStatus === 'error'
                     ? 'border-destructive/40 bg-destructive/10 text-destructive'
                     : saveStatus === 'saving'
@@ -1863,7 +1871,7 @@ export function WorkspaceShell() {
               <button
                 type="button"
                 onClick={() => setShareModalOpen(true)}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#1D4ED8] px-3 text-xs font-semibold text-white transition hover:bg-[#1E40AF]"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#1E40AF]"
               >
                 Share with Client
               </button>

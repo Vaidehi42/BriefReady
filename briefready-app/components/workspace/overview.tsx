@@ -4,13 +4,16 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   AlertTriangle,
   ArrowRight,
+  BarChart2,
   CheckCircle2,
   GitCompareArrows,
   History,
+  Info,
   ListChecks,
   Loader2,
   MessageSquareText,
   Pencil,
+  PieChart,
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react'
@@ -119,101 +122,124 @@ export function Overview({
     (counts.find((c) => c.s === 'missing')?.n ?? 0)
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-3">
       {/* Project Header */}
       <section className="flex flex-col gap-3">
-        <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-          <div className="flex max-w-2xl flex-col gap-1">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-              Analysis summary · {projectMeta.createdAt}
-            </p>
-            <h2 className="text-2xl font-semibold tracking-tight text-foreground md:text-[28px]">
-              {projectMeta.name}
-            </h2>
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              {projectMeta.description}. {total} requirements were extracted and checked against exact wording.
-            </p>
+        <div className="rounded-xl border border-border/80 bg-gradient-to-br from-card via-card to-blue-50/70 px-4 py-3.5 shadow-sm dark:to-blue-950/25 sm:px-5 sm:py-4">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <div className="flex max-w-2xl flex-col gap-1">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-primary/85 dark:text-blue-400">
+                Analysis summary · {projectMeta.createdAt}
+              </p>
+              <h2 className="text-2xl font-bold tracking-tight text-foreground md:text-[28px]">
+                {projectMeta.name}
+              </h2>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                {projectMeta.description}. {total} requirements were extracted and checked against exact wording.
+              </p>
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+              <ToolbarButton
+                className="h-9 rounded-lg px-3.5 text-xs font-medium shadow-xs"
+                onClick={() => {
+                  setDraftName(projectMeta.name)
+                  setDraftDesc(projectMeta.description)
+                  setEditingMeta((e) => !e)
+                }}
+              >
+                <Pencil className="size-3.5" aria-hidden="true" />
+                Edit details
+              </ToolbarButton>
+              <ToolbarButton
+                variant="primary"
+                className="h-9 rounded-lg px-4 text-xs font-semibold shadow-xs"
+                onClick={() => onNavigate('evidence')}
+              >
+                Open Evidence & Verify
+                <ArrowRight className="size-3.5" aria-hidden="true" />
+              </ToolbarButton>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <ToolbarButton
-              onClick={() => {
-                setDraftName(projectMeta.name)
-                setDraftDesc(projectMeta.description)
-                setEditingMeta((e) => !e)
+
+          {editingMeta && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (!draftName.trim()) return
+                onUpdateMeta(draftName.trim(), draftDesc.trim())
+                setEditingMeta(false)
               }}
+              className="mt-4 grid gap-3 border-t border-border/80 pt-4 sm:grid-cols-2"
             >
-              <Pencil className="size-3.5" aria-hidden="true" />
-              Edit details
-            </ToolbarButton>
-            <ToolbarButton variant="primary" onClick={() => onNavigate('evidence')}>
-              Open Evidence & Verify
-              <ArrowRight className="size-3.5" aria-hidden="true" />
-            </ToolbarButton>
-          </div>
+              <div className="flex flex-col gap-1">
+                <label htmlFor="edit-proj-name" className="text-[11px] font-medium text-muted-foreground">
+                  Project name
+                </label>
+                <input
+                  id="edit-proj-name"
+                  type="text"
+                  value={draftName}
+                  onChange={(e) => setDraftName(e.target.value)}
+                  className="h-8 rounded-md border border-border bg-input px-2.5 text-xs text-foreground focus:border-[#1D4ED8] focus:bg-card focus:outline-none"
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <label htmlFor="edit-proj-desc" className="text-[11px] font-medium text-muted-foreground">
+                  Short description
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="edit-proj-desc"
+                    type="text"
+                    value={draftDesc}
+                    onChange={(e) => setDraftDesc(e.target.value)}
+                    className="h-8 flex-1 rounded-md border border-border bg-input px-2.5 text-xs text-foreground focus:border-[#1D4ED8] focus:bg-card focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="h-8 rounded-md bg-[#1D4ED8] px-3 text-xs font-medium text-white hover:bg-[#1E40AF]"
+                  >
+                    Save
+                  </button>
+                </div>
+              </div>
+            </form>
+          )}
         </div>
 
-        {editingMeta && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (!draftName.trim()) return
-              onUpdateMeta(draftName.trim(), draftDesc.trim())
-              setEditingMeta(false)
-            }}
-            className="grid gap-3 border-t border-border pt-3 sm:grid-cols-2"
-          >
-            <div className="flex flex-col gap-1">
-              <label htmlFor="edit-proj-name" className="text-[11px] font-medium text-muted-foreground">
-                Project name
-              </label>
-              <input
-                id="edit-proj-name"
-                type="text"
-                value={draftName}
-                onChange={(e) => setDraftName(e.target.value)}
-                className="h-8 rounded-md border border-border bg-input px-2.5 text-xs text-foreground focus:border-[#1D4ED8] focus:bg-card focus:outline-none"
-              />
-            </div>
-            <div className="flex flex-col gap-1">
-              <label htmlFor="edit-proj-desc" className="text-[11px] font-medium text-muted-foreground">
-                Short description
-              </label>
-              <div className="flex gap-2">
-                <input
-                  id="edit-proj-desc"
-                  type="text"
-                  value={draftDesc}
-                  onChange={(e) => setDraftDesc(e.target.value)}
-                  className="h-8 flex-1 rounded-md border border-border bg-input px-2.5 text-xs text-foreground focus:border-[#1D4ED8] focus:bg-card focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  className="h-8 rounded-md bg-[#1D4ED8] px-3 text-xs font-medium text-white hover:bg-[#1E40AF]"
-                >
-                  Save
-                </button>
+        <section className="flex flex-col gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-sm sm:px-5 sm:py-3.5">
+          <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[1.15fr_1fr_auto] lg:items-center lg:gap-6">
+            <div className="flex items-start gap-3.5">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#1D4ED8] dark:bg-blue-950/50 dark:text-blue-400">
+                <BarChart2 className="size-5" aria-hidden="true" />
+              </div>
+              <div className="space-y-1">
+                <p className="text-xs font-semibold text-foreground">Industry intelligence</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-base font-semibold text-[#1D4ED8] dark:text-blue-400">
+                    {industryName}
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                    <CheckCircle2 className="size-3" aria-hidden="true" />
+                    {!hasIndustryMetadata
+                      ? 'Not recorded (legacy analysis)'
+                      : analysis.detection_method === 'manual' ? 'Manually selected' : 'Automatically detected'}
+                  </span>
+                </div>
+                {secondaryIndustryNames.length > 0 && (
+                  <p className="text-[11px] text-muted-foreground">Also relevant: {secondaryIndustryNames.join(', ')}</p>
+                )}
               </div>
             </div>
-          </form>
-        )}
 
-        <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 shadow-hairline">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="space-y-1">
-              <p className="text-xs font-semibold text-foreground">Industry intelligence</p>
-              <p className="text-sm font-medium text-foreground">
-                {industryName}
-                <span className="ml-2 text-[11px] font-normal text-muted-foreground">
-                  · {!hasIndustryMetadata
-                    ? 'Not recorded (legacy analysis)'
-                    : analysis.detection_method === 'manual' ? 'Manually selected' : 'Automatically detected'}
-                </span>
-              </p>
-              {secondaryIndustryNames.length > 0 && (
-                <p className="text-[11px] text-muted-foreground">Also relevant: {secondaryIndustryNames.join(', ')}</p>
-              )}
+            <div className="flex items-start gap-2 text-[11px] leading-relaxed text-muted-foreground lg:border-l lg:border-border/70 lg:pl-5">
+              <Info className="mt-0.5 size-3.5 shrink-0 text-primary/75" aria-hidden="true" />
+              <span>
+                Changing this selection does not alter the analysis until you choose Reanalyze. The original client request remains unchanged.
+              </span>
             </div>
-            <div className="flex flex-wrap items-end gap-2">
+
+            <div className="flex flex-wrap items-end gap-2 lg:shrink-0">
               <div className="flex flex-col gap-1">
                 <label htmlFor="overview-industry" className="text-[11px] font-medium text-muted-foreground">
                   Correct industry
@@ -222,7 +248,7 @@ export function Overview({
                   id="overview-industry"
                   value={draftIndustry}
                   onChange={(e) => setDraftIndustry(e.target.value === 'auto' ? 'auto' : e.target.value as IndustryId)}
-                  className="h-8 rounded-md border border-border bg-input px-2.5 text-xs text-foreground"
+                  className="h-9 rounded-lg border border-border bg-input px-3 text-xs text-foreground focus:border-[#1D4ED8] focus:outline-none"
                 >
                   <option value="auto">Automatic detection</option>
                   {industryOptions.map((option) => (
@@ -234,26 +260,34 @@ export function Overview({
                 type="button"
                 onClick={() => onReanalyzeIndustry(draftIndustry)}
                 disabled={!reanalysisNeeded || reanalyzing}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#1D4ED8] px-3 text-xs font-medium text-white hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {reanalyzing ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <RefreshCw className="size-3.5" aria-hidden="true" />}
                 {reanalyzing ? 'Reanalysing...' : 'Reanalyze'}
               </button>
             </div>
           </div>
-          <p className="text-[11px] text-muted-foreground">
-            Changing this selection does not alter the analysis until you choose Reanalyze. The original client request remains unchanged.
-          </p>
+
           {industryGaps.length > 0 && (
-            <div className="border-t border-border pt-3">
-              <p className="text-[11px] font-medium text-foreground">
+            <div className="rounded-lg border border-border/70 bg-muted/40 px-3.5 py-2.5">
+              <p className="flex items-center gap-1.5 text-[11px] font-semibold text-foreground">
+                <Info className="size-3.5 text-[#1D4ED8] dark:text-blue-400" aria-hidden="true" />
                 Industry-specific gaps ({industryGaps.length})
               </p>
-              <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+              <ul className="mt-2 flex flex-wrap gap-2">
                 {industryGaps.slice(0, 4).map((item) => (
-                  <li key={item.id}>{item.text}</li>
+                  <li
+                    key={item.id}
+                    className="rounded-md border border-border/80 bg-card px-2.5 py-1 text-[11px] font-medium text-muted-foreground"
+                  >
+                    {item.text}
+                  </li>
                 ))}
-                {industryGaps.length > 4 && <li>+{industryGaps.length - 4} more</li>}
+                {industryGaps.length > 4 && (
+                  <li className="rounded-md border border-border/80 bg-card px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
+                    +{industryGaps.length - 4} more
+                  </li>
+                )}
               </ul>
             </div>
           )}
@@ -262,10 +296,19 @@ export function Overview({
       </section>
 
       {/* Row 1: Requirement Distribution Donut + Evidence Verification Panel */}
-      <div className="grid gap-5 lg:grid-cols-12">
-        <Panel title="Requirement distribution" meta={`${total} total`} className="lg:col-span-7">
-          <div className="flex flex-col items-center gap-6 p-5 sm:flex-row sm:items-center sm:gap-8">
-            <div className="relative">
+      <div className="grid gap-4 lg:grid-cols-12">
+        <section className="flex flex-col rounded-xl border border-border bg-card shadow-sm lg:col-span-7">
+          <header className="flex items-center gap-2.5 border-b border-border/80 px-5 py-3">
+            <span className="flex size-7 items-center justify-center rounded-lg bg-blue-50 text-[#1D4ED8] dark:bg-blue-950/50 dark:text-blue-400">
+              <PieChart className="size-4" aria-hidden="true" />
+            </span>
+            <h2 className="text-sm font-semibold text-foreground">Requirement distribution</h2>
+            <span className="rounded-full bg-muted px-2.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground">
+              {total} total
+            </span>
+          </header>
+          <div className="flex flex-1 flex-col items-center gap-5 p-4 sm:flex-row sm:items-center sm:gap-7 sm:p-5">
+            <div className="relative shrink-0">
               <Donut
                 label={hoveredStatus ? STATUS_META[hoveredStatus].label : 'requirements'}
                 value={hoveredStatus ? (counts.find((c) => c.s === hoveredStatus)?.n ?? 0) : total}
@@ -288,42 +331,53 @@ export function Overview({
                     onMouseEnter={() => setHoveredStatus(s)}
                     onMouseLeave={() => setHoveredStatus(null)}
                     onClick={() => onNavigate('requirements')}
-                    className="flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent"
+                    className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left text-xs transition-colors hover:bg-accent/60"
                   >
-                    <span className={cn('size-2.5 shrink-0 rounded-[2px]', STATUS_META[s].dot)} aria-hidden="true" />
+                    <span className={cn('size-2.5 shrink-0 rounded-[3px]', STATUS_META[s].dot)} aria-hidden="true" />
                     <span className="w-24 font-medium text-foreground">{STATUS_META[s].label}</span>
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-                      <div className={cn('h-full rounded-full', STATUS_META[s].bar)} style={{ width: `${pct}%` }} />
+                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+                      <div className={cn('h-full rounded-full transition-all', STATUS_META[s].bar)} style={{ width: `${pct}%` }} />
                     </div>
-                    <span className="w-16 text-right font-mono text-[11px] tabular-nums text-muted-foreground">
-                      {n} ({pct}%)
+                    <span className="w-16 text-right font-mono text-[11px] font-medium tabular-nums text-foreground">
+                      {n} <span className="text-muted-foreground">({pct}%)</span>
                     </span>
                   </button>
                 )
               })}
             </div>
           </div>
-        </Panel>
+        </section>
 
-        <Panel title="Evidence verification" meta={coverageDisplay} className="lg:col-span-5">
-          <div className="flex h-full flex-col justify-between gap-4 p-5">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-2 text-xs font-medium text-foreground">
-                  <ShieldCheck className="size-4 text-confirmed" aria-hidden="true" />
-                  Source quotation traceability
-                </span>
-                <span className="font-mono text-sm font-semibold text-foreground">{coverageDisplay}</span>
+        <section className="flex flex-col rounded-xl border border-border bg-card shadow-sm lg:col-span-5">
+          <header className="flex items-center gap-2.5 border-b border-border/80 px-5 py-3">
+            <span className="flex size-7 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+              <ShieldCheck className="size-4" aria-hidden="true" />
+            </span>
+            <h2 className="text-sm font-semibold text-foreground">Evidence verification</h2>
+            <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+              {coverageDisplay}
+            </span>
+          </header>
+          <div className="flex flex-1 flex-col justify-between gap-4 p-4 sm:p-5">
+            <div className="space-y-3.5">
+              <div className="rounded-lg border border-border/70 bg-muted/30 p-3.5">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-2 text-xs font-semibold text-foreground">
+                    <ShieldCheck className="size-4 text-confirmed" aria-hidden="true" />
+                    Source quotation traceability
+                  </span>
+                  <span className="font-mono text-sm font-bold text-foreground">{coverageDisplay}</span>
+                </div>
+
+                <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-full rounded-full bg-confirmed transition-all"
+                    style={{ width: confirmedCount > 0 ? `${Math.round(analysis.evidence_coverage_pct ?? 0)}%` : '0%' }}
+                  />
+                </div>
               </div>
 
-              <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-                <div
-                  className="h-full rounded-full bg-confirmed transition-all"
-                  style={{ width: confirmedCount > 0 ? `${Math.round(analysis.evidence_coverage_pct ?? 0)}%` : '0%' }}
-                />
-              </div>
-
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs leading-relaxed text-muted-foreground">
                 <strong className="font-mono text-foreground">
                   {verifiedConfirmedCount}/{confirmedCount}
                 </strong>{' '}
@@ -334,13 +388,13 @@ export function Overview({
             <button
               type="button"
               onClick={() => onNavigate('evidence')}
-              className="inline-flex w-fit items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+              className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-blue-200/80 bg-blue-50/70 px-3.5 py-2 text-xs font-semibold text-[#1D4ED8] transition hover:bg-blue-100/70 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300 dark:hover:bg-blue-950/60"
             >
               Inspect Evidence & Verify
               <ArrowRight className="size-3.5" aria-hidden="true" />
             </button>
           </div>
-        </Panel>
+        </section>
       </div>
 
       {/* Row 2: Clarification Priority Analytics + Deliverables Progress */}
