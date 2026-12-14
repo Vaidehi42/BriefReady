@@ -30,6 +30,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [authLoading, setAuthLoading] = useState(true)
   const [profileLoading, setProfileLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [profileSettledUserId, setProfileSettledUserId] = useState<string | null>(null)
 
   useEffect(() => {
     if (!configured) {
@@ -67,6 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!authUser) {
       setSession(null)
       setProfileLoading(false)
+      setProfileSettledUserId(null)
       return
     }
 
@@ -86,13 +88,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       })
       .finally(() => {
-        if (active) setProfileLoading(false)
+        if (active) {
+          setProfileLoading(false)
+          setProfileSettledUserId(authUser.id)
+        }
       })
 
     return () => {
       active = false
     }
   }, [authUser])
+
+  const profileSettled = authUser ? profileSettledUserId === authUser.id : true
 
   const refreshSession = useCallback(async () => {
     if (!authUser) return
@@ -112,12 +119,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       session,
-      loading: authLoading || profileLoading,
+      loading: authLoading || profileLoading || (Boolean(authUser) && !profileSettled),
       configured,
       error,
       refreshSession,
     }),
-    [session, authLoading, profileLoading, authUser, configured, error, refreshSession],
+    [session, authLoading, profileLoading, authUser, profileSettled, configured, error, refreshSession],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
