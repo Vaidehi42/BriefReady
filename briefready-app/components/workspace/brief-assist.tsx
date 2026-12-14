@@ -51,8 +51,8 @@ export function BriefAssist({
     setMessages((prev) => [...prev, userMsg])
     setInput('')
 
-    const offline = answerOffline(trimmed, context)
-    if (offline.matched !== false || context.mode === 'deterministic') {
+    if (context.mode === 'deterministic') {
+      const offline = answerOffline(trimmed, context)
       const botMsg: AssistantMessage = {
         id: `a-${Date.now() + 1}`,
         role: 'assistant',
@@ -92,6 +92,7 @@ export function BriefAssist({
       ])
     } catch (e) {
       console.error('BriefAssist AI call failed:', e)
+      const offline = answerOffline(trimmed, context)
       setMessages((prev) => [
         ...prev,
         {

@@ -211,7 +211,11 @@
     const buds = ctx.cands.filter((c) => c.key === 'budget' && c.status === 'Confirmed');
     if (buds.length > 1) {
       const norm = (v) => String(v).replace(/[^\d.kK]/g, '').toLowerCase();
-      if (norm(buds[0].value) !== norm(buds[1].value)) {
+      const ctxSlice = (c) => ctx.text.slice(Math.max(0, c.start - 30), Math.min(ctx.text.length, c.end + 20)).toLowerCase();
+      const isMax = (c) => /\b(?:max|maximum|ceiling|up\s+to|cap)\b/.test(ctxSlice(c));
+      const isAlloc = (c) => /\b(?:allocated|currently\s+allocated|initial\s+allocation|spent|phase\s*1)\b/.test(ctxSlice(c));
+      const compatibleMaxAlloc = (isMax(buds[0]) && isAlloc(buds[1])) || (isMax(buds[1]) && isAlloc(buds[0]));
+      if (norm(buds[0].value) !== norm(buds[1].value) && !compatibleMaxAlloc) {
         add('Budget', { s: buds[0].start, e: buds[0].end, cand: buds[0] }, { s: buds[1].start, e: buds[1].end, cand: buds[1] },
           'The request gives two budget figures (' + buds[0].value + ' and ' + buds[1].value + '). Which is the real budget?');
       }
