@@ -1,11 +1,12 @@
 'use client'
 
 import { useMemo, useRef, useState } from 'react'
-import { FileText, ListTree, Quote } from 'lucide-react'
+import { AlertTriangle, FileText, ListTree, Quote } from 'lucide-react'
 import { StatusBadge } from '@/components/brand/status-badge'
-import { normalizeStatus, type Contradiction, type RequirementItem } from '@/lib/api'
+import { normalizeStatus, type AnalyzeResponse } from '@/lib/api'
 import { segmentSource, type HighlightSpan } from '@/lib/highlight'
 import { STATUS_META, STATUS_ORDER, type Status } from '@/lib/status'
+import { buildVerificationSummary } from '@/lib/verification'
 import { cn } from '@/lib/utils'
 
 const HIGHLIGHT: Record<Status, { idle: string; active: string }> = {
@@ -15,15 +16,23 @@ const HIGHLIGHT: Record<Status, { idle: string; active: string }> = {
   suggested: { idle: 'marker-unclear', active: 'marker-unclear marker-selected' },
 }
 
-export function EvidenceExplorer({
-  originalText,
-  items,
-  contradictions = [],
+const PIPELINE_STEPS = [
+  'Original request',
+  'Requirement extraction',
+  'Evidence validation',
+  'Ambiguity & contradiction checks',
+  'Final classification',
+]
+
+export function EvidenceVerification({
+  analysis,
+  resolvedContradictions = {},
 }: {
-  originalText: string
-  items: RequirementItem[]
-  contradictions?: Contradiction[]
+  analysis: AnalyzeResponse
+  resolvedContradictions?: Record<string, boolean>
 }) {
+  const { items, contradictions = [], original_text: originalText } = analysis
+
   const [selectedId, setSelectedId] = useState<string>(items[0]?.id ?? '')
   const [filter, setFilter] = useState<Status | 'all'>('all')
   const [mobilePane, setMobilePane] = useState<'source' | 'requirements'>('requirements')
@@ -31,6 +40,10 @@ export function EvidenceExplorer({
   const listRef = useRef<HTMLUListElement>(null)
 
   const byId = useMemo(() => Object.fromEntries(items.map((r) => [r.id, r])), [items])
+  const verification = useMemo(
+    () => buildVerificationSummary(analysis, resolvedContradictions),
+    [analysis, resolvedContradictions],
+  )
 
   const segments = useMemo(() => {
     const spans: HighlightSpan[] = items
@@ -67,6 +80,21 @@ export function EvidenceExplorer({
     )
   }
 
+  const selectContradiction = (id: string) => {
+    requestAnimationFrame(() => {
+      const source = sourceRef.current
+      const quote = Array.from(source?.querySelectorAll<HTMLElement>('[data-ref]') ?? []).find(
+        (element) => element.dataset.ref === `contra:${id}:a`,
+      )
+      quote?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    })
+  }
+
+  const confirmedCount = items.filter((i) => i.status === 'Confirmed').length
+  const flaggedCount = items.filter((i) => i.status === 'Unclear' || i.status === 'Missing').length
+  const coverage = confirmedCount > 0 ? `${Math.round(analysis.evidence_coverage_pct ?? 0)}%` : 'N/A'
+  const blockedItems = verification.items.filter((item) => item.blocked)
+
   if (items.length === 0 && !originalText) {
     return (
       <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-border bg-card px-6 py-14 text-center shadow-hairline">
@@ -80,7 +108,107 @@ export function EvidenceExplorer({
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-5">
+      {/* Verification summary (from the old Verification Gate tab) */}
+      <section className="rounded-lg border border-border bg-card p-5 shadow-hairline">
+        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Verification pipeline</p>
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs font-medium text-foreground">
+          {PIPELINE_STEPS.map((step, i, arr) => (
+            <div key={step} className="flex items-center gap-2">
+              <span className="rounded-md border border-border bg-input px-2.5 py-1.5">{step}</span>
+              {i < arr.length - 1 && <span className="text-muted-foreground">→</span>}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <div className="grid gap-3 sm:grid-cols-4">
+        <div className="rounded-lg border border-border bg-card p-4 shadow-hairline">
+          <p className="text-xs text-muted-foreground">Analysis method</p>
+          <p className="mt-1 text-sm font-semibold text-foreground">
+            {analysis.analysis_mode === 'ai' ? 'AI-assisted (Gemini + Evidence Gate)' : 'Deterministic (In-browser)'}
+          </p>
+        </div>
+        <div className="rounded-lg border border-border bg-card p-4 shadow-hairline">
+          <p className="text-xs text-muted-foreground">Accepted (Confirmed)</p>
+          <p className="mt-1 font-mono text-lg font-semibold text-[#1F8A4C]">{confirmedCount}</p>
+        </div>
+        <div className="rounded-lg border border-border bg-card p-4 shadow-hairline">
+          <p className="text-xs text-muted-foreground">Flagged (Unclear / Missing)</p>
+          <p className="mt-1 font-mono text-lg font-semibold text-[#A15C00]">{flaggedCount}</p>
+        </div>
+        <div className="rounded-lg border border-border bg-card p-4 shadow-hairline">
+          <p className="text-xs text-muted-foreground">Evidence coverage</p>
+          <p className="mt-1 font-mono text-lg font-semibold text-foreground">{coverage}</p>
+        </div>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="rounded-lg border border-border bg-card p-4 shadow-hairline">
+          <p className="text-xs text-muted-foreground">Verification readiness</p>
+          <p className="mt-1 font-mono text-lg font-semibold text-foreground">{verification.verificationReadinessPct}%</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">Supported claims versus unresolved blockers; separate from evidence coverage.</p>
+        </div>
+        <div className="rounded-lg border border-border bg-card p-4 shadow-hairline">
+          <p className="text-xs text-muted-foreground">Requirement clarity</p>
+          <p className="mt-1 font-mono text-lg font-semibold text-foreground">{verification.clarityPct}%</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">Confirmed requirements among non-suggested items.</p>
+        </div>
+        <div className="rounded-lg border border-border bg-card p-4 shadow-hairline">
+          <p className="text-xs text-muted-foreground">Contradiction resolution</p>
+          <p className="mt-1 font-mono text-lg font-semibold text-foreground">{verification.contradictionResolutionPct}%</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">Resolved conflicts out of all detected conflicts.</p>
+        </div>
+      </div>
+
+      {verification.blockers.length > 0 ? (
+        <section aria-labelledby="verification-blockers-heading" className="rounded-lg border border-unclear/30 bg-card p-4 shadow-hairline">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-unclear" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <h2 id="verification-blockers-heading" className="text-sm font-semibold text-foreground">Blocked from final documentation</h2>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{verification.blockers.join(' · ')}</p>
+              {blockedItems.length > 0 && (
+                <ul className="mt-3 max-h-72 divide-y divide-border overflow-y-auto">
+                  {blockedItems.map((item) => (
+                    <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-medium text-foreground">{item.title}</p>
+                        <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">{item.detail}</p>
+                      </div>
+                      {item.requirementId && (
+                        <button type="button" onClick={() => selectFromList(item.requirementId!)} className="shrink-0 text-[11px] font-medium text-primary hover:underline">
+                          Inspect requirement
+                        </button>
+                      )}
+                      {item.contradictionId && (
+                        <button type="button" onClick={() => selectContradiction(item.contradictionId!)} className="shrink-0 text-[11px] font-medium text-primary hover:underline">
+                          Inspect source conflict
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        </section>
+      ) : items.length > 0 ? (
+        <p role="status" className="rounded-lg border border-confirmed/30 bg-confirmed/5 px-4 py-3 text-xs text-confirmed">
+          No evidence verification blockers remain in the current analysis.
+        </p>
+      ) : null}
+
+      {analysis.needs_manual_review && (
+        <div className="flex items-start gap-2.5 rounded-lg border border-[#A15C00]/30 bg-[#A15C00]/10 p-4 text-xs text-[#A15C00]">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <div>
+            <span className="font-semibold">Manual review required:</span> No confirmed or unclear items could be verified automatically.
+          </div>
+        </div>
+      )}
+
+      {/* Source + requirements split pane (from the old Evidence Explorer tab) */}
       <div role="tablist" aria-label="Evidence panes" className="grid grid-cols-2 rounded-md border border-border bg-card p-0.5 lg:hidden">
         {(
           [
@@ -104,7 +232,7 @@ export function EvidenceExplorer({
         ))}
       </div>
 
-      <div className="grid overflow-hidden rounded-lg border border-border bg-card shadow-hairline lg:h-[calc(100svh-14rem)] lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
+      <div className="grid overflow-hidden rounded-lg border border-border bg-card shadow-hairline lg:h-[max(32rem,calc(100svh-14rem))] lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
         <section
           aria-labelledby="source-heading"
           className={cn('min-h-0 flex-col border-border lg:flex lg:border-r', mobilePane === 'source' ? 'flex' : 'hidden')}
@@ -156,10 +284,7 @@ export function EvidenceExplorer({
                       type="button"
                       data-ref={seg.refId}
                       onClick={() => selectFromSource(seg.refId!)}
-                      className={cn(
-                        'inline text-left',
-                        isSelected ? HIGHLIGHT[norm].active : HIGHLIGHT[norm].idle,
-                      )}
+                      className={cn('inline text-left', isSelected ? HIGHLIGHT[norm].active : HIGHLIGHT[norm].idle)}
                     >
                       {seg.text}
                     </button>
@@ -189,7 +314,7 @@ export function EvidenceExplorer({
               >
                 All
               </button>
-              {STATUS_ORDER.filter((s) => s !== 'missing').map((s) => (
+              {STATUS_ORDER.map((s) => (
                 <button
                   key={s}
                   type="button"
@@ -207,9 +332,7 @@ export function EvidenceExplorer({
 
           <ul ref={listRef} className="max-h-[70svh] min-h-0 flex-1 divide-y divide-border overflow-y-auto lg:max-h-none">
             {visible.length === 0 ? (
-              <li className="px-5 py-10 text-center text-xs text-muted-foreground">
-                No requirements match this filter.
-              </li>
+              <li className="px-5 py-10 text-center text-xs text-muted-foreground">No requirements match this filter.</li>
             ) : (
               visible.map((req) => {
                 const norm = normalizeStatus(req.status)

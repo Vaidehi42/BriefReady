@@ -30,7 +30,6 @@ import {
   RotateCcw,
   Settings,
   ShieldAlert,
-  ShieldCheck,
   Sliders,
   Sun,
   Trash2,
@@ -103,7 +102,7 @@ import { BriefAssist } from './brief-assist'
 import { CommunicationStudio } from './communication-studio'
 import { Contradictions } from './contradictions'
 import { Deliverables } from './deliverables'
-import { EvidenceExplorer } from './evidence-explorer'
+import { EvidenceVerification } from './evidence-verification'
 import { ExportCentre } from './export-centre'
 import { MyProjects } from './my-projects'
 import { NewAnalysisView } from './new-analysis-view'
@@ -121,7 +120,6 @@ import {
   type PublishedBrief,
 } from '@/lib/supabase/client-portal-repository'
 import { StructuredBrief } from './structured-brief'
-import { VerificationGate } from './verification-gate'
 
 export type WorkflowTab =
   | 'projects'
@@ -144,6 +142,31 @@ export type WorkflowTab =
   | 'account'
 
 export type ViewId = WorkflowTab
+
+const VALID_WORKFLOW_TABS: ReadonlySet<string> = new Set<WorkflowTab>([
+  'projects',
+  'new-analysis',
+  'overview',
+  'requirements',
+  'evidence',
+  'verification',
+  'questions',
+  'brief',
+  'deliverables',
+  'readiness',
+  'scope-changes',
+  'client-collaboration',
+  'communication',
+  'exports',
+  'history',
+  'profile',
+  'preferences',
+  'account',
+])
+
+function isValidWorkflowTab(t: string | null): t is WorkflowTab {
+  return Boolean(t && VALID_WORKFLOW_TABS.has(t))
+}
 
 function projectToSavedReview(project: Project): SavedReview {
   return {
@@ -228,8 +251,8 @@ const TAB_META: Record<WorkflowTab, { title: string; subtitle: string }> = {
     subtitle: 'Inspect every extracted requirement, supporting quotation, and detected contradiction.',
   },
   evidence: {
-    title: 'Inspect supporting evidence',
-    subtitle: 'Click any requirement or highlighted phrase to trace claims back to the original request.',
+    title: 'Evidence & verification',
+    subtitle: 'Trace every claim back to the original request and see how the verification gate checked it.',
   },
   verification: {
     title: 'Evidence verification gate',
@@ -491,7 +514,8 @@ export function WorkspaceShell() {
   const [versionEvents, setVersionEvents] = useState<ProjectActivityEvent[]>([])
   const [reviewId, setReviewId] = useState<string>(() => `rev-${Date.now()}`)
 
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [ready, setReady] = useState(false)
   const [analyzing, setAnalyzing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [reanalysisError, setReanalysisError] = useState<string | null>(null)
@@ -641,8 +665,16 @@ export function WorkspaceShell() {
   )
 
  useEffect(() => {
+  const params = new URLSearchParams(window.location.search)
+  const urlTab = params.get('tab')
+  if (isValidWorkflowTab(urlTab)) {
+    setTab(urlTab)
+  } else if (params.get('project')) {
+    setTab('overview')
+  }
+
   setDemoMode(
-    new URLSearchParams(window.location.search).get('demo') === '1'
+    params.get('demo') === '1'
   )
 
   try {
@@ -656,6 +688,8 @@ export function WorkspaceShell() {
   } catch {
     setExamples([])
   }
+
+  setReady(true)
 }, [])
 
 
@@ -684,6 +718,14 @@ export function WorkspaceShell() {
     initializedSessionRef.current = sessionKey
     setSession(activeSession)
     setMode(activeSession.preferences.defaultAnalysisEngine)
+    const initialParams = new URLSearchParams(window.location.search)
+    const urlTab = initialParams.get('tab')
+    const urlProject = initialParams.get('project')
+    if (isValidWorkflowTab(urlTab)) {
+      setTab(urlTab)
+    } else if (urlProject) {
+      setTab('overview')
+    }
     setLoading(true)
 
     void (async () => {
@@ -716,15 +758,6 @@ export function WorkspaceShell() {
             ? remoteProjects.find((p) => p.id === requestedProjectId)
             : null
 
-          const VALID_TABS: WorkflowTab[] = [
-            'projects', 'new-analysis', 'overview', 'requirements', 'evidence',
-            'verification', 'questions', 'client-collaboration', 'brief',
-            'deliverables', 'readiness', 'scope-changes', 'communication',
-            'exports', 'history', 'profile', 'account',
-          ]
-          const isValidTab = (t: string | null): t is WorkflowTab =>
-            Boolean(t && (VALID_TABS as string[]).includes(t))
-
           if (requestedProject) {
             setPrivateSession(false)
             setAnalysis(requestedProject.analysisResult)
@@ -752,13 +785,13 @@ export function WorkspaceShell() {
               method: activeSession.preferences.defaultAnalysisEngine,
               readinessLabel: requestedProject.readinessLabel,
             })
-            setTab(isValidTab(requestedTab) ? requestedTab : 'overview')
+            setTab(isValidWorkflowTab(requestedTab) ? requestedTab : 'overview')
             setLoading(false)
             return
           }
 
           await loadSample('deterministic', activeSession.user.id, activeSession.isDemo)
-          if (isValidTab(requestedTab)) {
+          if (isValidWorkflowTab(requestedTab)) {
             setTab(requestedTab)
           }
           return
@@ -767,14 +800,8 @@ export function WorkspaceShell() {
         const demoParams = new URLSearchParams(window.location.search)
         const demoTab = demoParams.get('tab')
         const demoProject = demoParams.get('project')
-        const VALID_DEMO_TABS: WorkflowTab[] = [
-          'projects', 'new-analysis', 'overview', 'requirements', 'evidence',
-          'verification', 'questions', 'client-collaboration', 'brief',
-          'deliverables', 'readiness', 'scope-changes', 'communication',
-          'exports', 'history', 'profile', 'preferences', 'account',
-        ]
-        if (demoTab && (VALID_DEMO_TABS as string[]).includes(demoTab)) {
-          setTab(demoTab as WorkflowTab)
+        if (isValidWorkflowTab(demoTab)) {
+          setTab(demoTab)
         } else if (demoProject) {
           setTab('overview')
         }
@@ -1218,8 +1245,7 @@ export function WorkspaceShell() {
     { id: 'projects', label: 'My Projects', icon: FolderKanban, count: projects.filter((p) => !p.archivedAt).length || undefined, group: 'Workspace' },
     { id: 'overview', label: 'Overview', icon: LayoutGrid, group: 'Workspace' },
     { id: 'requirements', label: 'Requirement Review', icon: ClipboardCheck, count: unresolvedCount || undefined, group: 'Workspace' },
-    { id: 'evidence', label: 'Evidence Explorer', icon: Columns2, group: 'Workspace' },
-    { id: 'verification', label: 'Verification Gate', icon: ShieldCheck, group: 'Workspace' },
+    { id: 'evidence', label: 'Evidence & Verify', icon: Columns2, group: 'Workspace' },
     { id: 'brief', label: 'Project Brief', icon: FileText, group: 'Workspace' },
     { id: 'deliverables', label: 'Deliverables Checklist', icon: ListChecks, count: deliverables.length || undefined, group: 'Workspace' },
     { id: 'readiness', label: 'Project Readiness', icon: ShieldAlert, group: 'Project Intelligence' },
@@ -1287,6 +1313,18 @@ export function WorkspaceShell() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readiness?.label, projectMeta?.id, session.user.id])
+
+  useEffect(() => {
+    if (tab !== 'verification') return
+    setTab('evidence')
+    try {
+      const url = new URL(window.location.href)
+      url.searchParams.set('tab', 'evidence')
+      window.history.replaceState(null, '', url.toString())
+    } catch {
+      // Ignore history errors in restricted environments.
+    }
+  }, [tab])
 
   const selectTab = (next: WorkflowTab) => {
     setTab(next)
@@ -1738,6 +1776,8 @@ export function WorkspaceShell() {
   />
 )
 
+  if (!ready) return <div className="flex min-h-svh items-center justify-center bg-background"><Loader2 className="size-6 animate-spin text-[#3B5BDB]" aria-hidden="true" /></div>
+
   return (
     <div className={cn('flex min-h-svh bg-background text-foreground', darkMode ? 'dark' : 'light')}>
       {/* Persistent Left Sidebar (Desktop) */}
@@ -2028,15 +2068,12 @@ export function WorkspaceShell() {
                   </div>
                 )}
 
-                {tab === 'evidence' && (
-                  <EvidenceExplorer
-                    originalText={analysis.original_text}
-                    items={analysis.items}
-                    contradictions={analysis.contradictions}
+                {(tab === 'evidence' || tab === 'verification') && (
+                  <EvidenceVerification
+                    analysis={analysis}
+                    resolvedContradictions={resolvedContradictions}
                   />
                 )}
-
-                {tab === 'verification' && <VerificationGate analysis={analysis} />}
 
                 {tab === 'questions' && (
                   <Questions
@@ -2423,20 +2460,6 @@ export function WorkspaceShell() {
                       >
                         Clear
                       </button>
-                      {!session.isDemo && projectMeta?.id && projectMeta.id !== 'sample-demo' && saveStatus !== 'idle' && (
-              <span
-                className={`inline-flex h-8 shrink-0 items-center rounded-md border px-2 text-[11px] font-medium ${
-                  saveStatus === 'error'
-                    ? 'border-destructive/40 bg-destructive/10 text-destructive'
-                    : saveStatus === 'saving'
-                      ? 'border-border bg-muted text-muted-foreground'
-                      : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                }`}
-                title={lastSaveError ?? undefined}
-              >
-                {saveStatus === 'saving' ? 'Saving...' : saveStatus === 'saved' ? 'Saved' : 'Save failed'}
-              </span>
-            )}
             {analysis && (
                         <button
                           type="button"
@@ -2507,20 +2530,6 @@ export function WorkspaceShell() {
                 )
               })()}
 
-              {!session.isDemo && projectMeta?.id && projectMeta.id !== 'sample-demo' && saveStatus !== 'idle' && (
-              <span
-                className={`inline-flex h-8 shrink-0 items-center rounded-md border px-2 text-[11px] font-medium ${
-                  saveStatus === 'error'
-                    ? 'border-destructive/40 bg-destructive/10 text-destructive'
-                    : saveStatus === 'saving'
-                      ? 'border-border bg-muted text-muted-foreground'
-                      : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                }`}
-                title={lastSaveError ?? undefined}
-              >
-                {saveStatus === 'saving' ? 'Saving...' : saveStatus === 'saved' ? 'Saved' : 'Save failed'}
-              </span>
-            )}
             {analysis && (
                 <div className="rounded-lg border border-border bg-card p-4 text-xs">
                   <p className="font-semibold text-foreground">Context summary</p>

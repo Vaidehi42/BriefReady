@@ -59,14 +59,18 @@ export function getSuggestedQuestions(tab: string, hasSelectedItem: boolean): st
     case 'overview':
       return ['What does evidence coverage mean?', 'Is my project ready?', 'What should I do next?']
     case 'requirements':
-    case 'evidence':
       return [
         'Do I need a website or a web app?',
         'Which payment gateway is required?',
         'What requirements are still missing?',
       ]
+    case 'evidence':
     case 'verification':
-      return ['How does evidence verification work?', 'What does evidence coverage mean?']
+      return [
+        'How does evidence verification work?',
+        'What does evidence coverage mean?',
+        'How are contradictions handled?',
+      ]
     case 'questions':
       return [
         'How is question priority calculated?',
@@ -354,7 +358,7 @@ export function answerOffline(
         confirmed > 0
           ? `Evidence coverage is ${Math.round(ctx.evidenceCoveragePct)}%. This is quotation traceability for Confirmed requirements, not overall project readiness.`
           : 'Evidence coverage is N/A because there are no Confirmed requirements yet.',
-      action: { label: 'Open Verification Gate', tab: 'verification' },
+      action: { label: 'Open Evidence & Verify', tab: 'evidence' },
       mode: 'offline',
     }
   }
@@ -380,7 +384,7 @@ export function answerOffline(
   if (q.includes('verification') || q.includes('how does analysis work')) {
     return {
       text: 'BriefReady extracts claims, checks them against the original request, then separates confirmed evidence, unclear wording, missing decisions, unsupported assumptions, and contradictions. Verification readiness is not the same as quotation coverage.',
-      action: { label: 'Open Verification Gate', tab: 'verification' },
+      action: { label: 'Open Evidence & Verify', tab: 'evidence' },
       mode: 'offline',
     }
   }

@@ -125,6 +125,41 @@ export const GUIDE_TOPICS: GuideTopic[] = [
       'Review a requirement alongside the supporting phrase in the original request. Use the source inspector or highlighted evidence where available to see the relevant wording in context. Check whether the evidence supports the entire claim, not merely a similar keyword. If the source does not establish a detail, keep it unresolved or suggested until it is clarified.',
       'For example, “online payments” supports payment functionality but does not establish that Stripe, Razorpay or any other specific provider is required. Do not treat an AI suggestion as client approval. Verification reduces unsupported claims but cannot guarantee that every interpretation is correct.',
     ],
+    table: {
+      headers: ['Example', 'Quote', 'Outcome', 'Why'],
+      rows: [
+        [
+          'Valid supporting evidence',
+          'Budget is $3,500.',
+          'Confirmed',
+          'Exact substring verified in the original request with no hedging or negation.',
+        ],
+        [
+          'Unsupported claim',
+          '(No matching quote in source)',
+          'Downgraded → Unclear',
+          'Any Confirmed candidate without a verified source quote is automatically downgraded.',
+        ],
+        [
+          'Negated requirement',
+          'No blog needed.',
+          'Confirmed (Out of scope)',
+          'Negation detector routes "blog" to Out of scope instead of Features.',
+        ],
+        [
+          'Conditional requirement',
+          'maybe online orders if possible',
+          'Downgraded → Unclear',
+          'Hedge words ("maybe", "if possible") prevent confirmation.',
+        ],
+        [
+          'Contradictory requirements',
+          'WordPress or Shopify / client & builder both write text',
+          'Flagged as Contradiction',
+          'Both conflicting quotes are preserved and neither is treated as confirmed.',
+        ],
+      ],
+    },
   },
   {
     slug: 'project-brief',
@@ -307,7 +342,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
     paragraphs: [
       'Imagine a bakery sends the following request: “We need a modern website with online cake orders. Customers should pay a 30% deposit. All orders must be paid in full upfront. We need it soon.”',
       'Start a new project and analyze the message. Website development and online ordering are explicitly supported. “Modern” and “soon” need more detail. The two payment statements conflict. The payment gateway is not specified; a particular provider is not confirmed.',
-      'Open the Evidence Verification Gate to inspect the source wording. Review the Project Brief and Deliverables. Use Clarification Questions to ask which payment rule applies, which provider is required and what delivery date is expected. Invite the client to answer in the Client Portal or record their externally received answers manually.',
+      'Open the Evidence & Verify tab to inspect the source wording. Review the Project Brief and Deliverables. Use Clarification Questions to ask which payment rule applies, which provider is required, and what delivery date is expected. Invite the client to answer in the Client Portal or record their externally received answers manually.',
       'Review the answers in Client Collaboration, verify the new information and update the brief without erasing the original evidence. Check Project Readiness. If the client later requests ten pages instead of an agreed five, compare the new request against the relevant baseline in Scope Changes. Prepare a clarification message in Communication Studio and export a reviewed brief in Report Studio.',
     ],
   },
