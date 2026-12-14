@@ -275,3 +275,8 @@ test('normalized deadline comparisons avoid false contradictions', () => {
   assert.equal(pipeline.analyze('Design in 1 week. Development in 3 weeks.').contradictions.some((c) => c.topic === 'Deadline'), false)
   assert.equal(pipeline.analyze('Delivery within 2 weeks. Delivery within 10\u201314 days.').contradictions.some((c) => c.topic === 'Deadline'), false)
 })
+
+test('GlowCart budget max vs allocated is not a contradiction', () => {
+  const r = pipeline.analyze('Maximum budget: ₹50,000. Currently allocated: ₹35,000.')
+  assert.equal(r.contradictions.some((c) => c.topic === 'Budget'), false)
+})

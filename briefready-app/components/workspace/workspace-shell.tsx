@@ -457,6 +457,22 @@ export function WorkspaceShell() {
     }
   }, [uiStateKey])
 
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const [lastSaveError, setLastSaveError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!projectMeta?.id || projectMeta.id === 'sample-demo' || session.isDemo) return
+    try {
+      const url = new URL(window.location.href)
+      if (url.searchParams.get('project') !== projectMeta.id) {
+        url.searchParams.set('project', projectMeta.id)
+        window.history.replaceState({}, '', url.toString())
+      }
+    } catch {
+      // ignore URL sync errors
+    }
+  }, [projectMeta?.id, session.isDemo])
+
   useEffect(() => {
     if (hydratedUiFlagsKeyRef.current !== uiStateKey) return
     try {
@@ -832,6 +848,8 @@ export function WorkspaceShell() {
       legacyId: existing?.legacyId ?? null,
     }
     const saveTimer = window.setTimeout(() => {
+      setSaveStatus('saving')
+      setLastSaveError(null)
       void saveCloudProject(session.user.id, project)
         .then((savedProject) => {
           replaceProjects(session.user.id, [
@@ -852,11 +870,15 @@ export function WorkspaceShell() {
             return [review, ...current.filter((item) => item.id !== savedProject.id)].slice(0, 100)
           })
           setError(null)
+          setSaveStatus('saved')
         })
         .catch((saveError: unknown) => {
-          setError(saveError instanceof Error ? `Project save failed: ${saveError.message}` : 'Project save failed.')
+          const msg = saveError instanceof Error ? saveError.message : 'Project save failed.'
+          setError(`Project save failed: ${msg}`)
+          setLastSaveError(msg)
+          setSaveStatus('error')
         })
-    }, 700)
+    }, 400)
     return () => window.clearTimeout(saveTimer)
   }, [
     analysis,
@@ -1012,6 +1034,8 @@ export function WorkspaceShell() {
       if (!project || project.id === 'sample-demo' || session.isDemo) return
       projectsRef.current = listProjects(session.user.id, true)
       setProjects(projectsRef.current)
+      setSaveStatus('saving')
+      setLastSaveError(null)
       void saveCloudProject(session.user.id, project)
         .then((savedProject) => {
           replaceProjects(session.user.id, [
@@ -1020,9 +1044,13 @@ export function WorkspaceShell() {
           ])
           projectsRef.current = listProjects(session.user.id, true)
           setProjects(projectsRef.current)
+          setSaveStatus('saved')
         })
         .catch((saveError: unknown) => {
-          setError(saveError instanceof Error ? `Project save failed: ${saveError.message}` : 'Project save failed.')
+          const msg = saveError instanceof Error ? saveError.message : 'Project save failed.'
+          setError(`Project save failed: ${msg}`)
+          setLastSaveError(msg)
+          setSaveStatus('error')
         })
     },
     [session.isDemo, session.user.id],
@@ -1327,11 +1355,7 @@ export function WorkspaceShell() {
                     <li key={item.id}>
                       <button
                         type="button"
-                        onClick={() =>
-                          item.id === 'projects'
-                            ? router.push(session.isDemo ? '/projects?demo=1' : '/projects')
-                            : selectTab(item.id)
-                        }
+                        onClick={() => selectTab(item.id)}
                         title={collapsed ? item.label : undefined}
                         aria-current={active ? 'page' : undefined}
                         className={cn(
@@ -1765,6 +1789,20 @@ export function WorkspaceShell() {
             >
               {darkMode ? <Sun className="size-3.5" aria-hidden="true" /> : <Moon className="size-3.5" aria-hidden="true" />}
             </button>
+            {!session.isDemo && projectMeta?.id && projectMeta.id !== 'sample-demo' && saveStatus !== 'idle' && (
+              <span
+                className={`inline-flex h-8 items-center rounded-md border px-2.5 text-xs font-medium ${
+                  saveStatus === 'error'
+                    ? 'border-destructive/40 bg-destructive/10 text-destructive'
+                    : saveStatus === 'saving'
+                      ? 'border-border bg-muted text-muted-foreground'
+                      : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                }`}
+                title={lastSaveError ?? undefined}
+              >
+                {saveStatus === 'saving' ? 'Saving...' : saveStatus === 'saved' ? 'Saved' : 'Save failed'}
+              </span>
+            )}
             {analysis && (
               <button
                 type="button"
@@ -2363,7 +2401,21 @@ export function WorkspaceShell() {
                       >
                         Clear
                       </button>
-                      {analysis && (
+                      {!session.isDemo && projectMeta?.id && projectMeta.id !== 'sample-demo' && saveStatus !== 'idle' && (
+              <span
+                className={`inline-flex h-8 items-center rounded-md border px-2.5 text-xs font-medium ${
+                  saveStatus === 'error'
+                    ? 'border-destructive/40 bg-destructive/10 text-destructive'
+                    : saveStatus === 'saving'
+                      ? 'border-border bg-muted text-muted-foreground'
+                      : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                }`}
+                title={lastSaveError ?? undefined}
+              >
+                {saveStatus === 'saving' ? 'Saving...' : saveStatus === 'saved' ? 'Saved' : 'Save failed'}
+              </span>
+            )}
+            {analysis && (
                         <button
                           type="button"
                           onClick={() => setIsEditingRequest(false)}
@@ -2433,7 +2485,21 @@ export function WorkspaceShell() {
                 )
               })()}
 
-              {analysis && (
+              {!session.isDemo && projectMeta?.id && projectMeta.id !== 'sample-demo' && saveStatus !== 'idle' && (
+              <span
+                className={`inline-flex h-8 items-center rounded-md border px-2.5 text-xs font-medium ${
+                  saveStatus === 'error'
+                    ? 'border-destructive/40 bg-destructive/10 text-destructive'
+                    : saveStatus === 'saving'
+                      ? 'border-border bg-muted text-muted-foreground'
+                      : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                }`}
+                title={lastSaveError ?? undefined}
+              >
+                {saveStatus === 'saving' ? 'Saving...' : saveStatus === 'saved' ? 'Saved' : 'Save failed'}
+              </span>
+            )}
+            {analysis && (
                 <div className="rounded-lg border border-border bg-card p-4 text-xs">
                   <p className="font-semibold text-foreground">Context summary</p>
                   <dl className="mt-2 space-y-1.5 text-muted-foreground">
