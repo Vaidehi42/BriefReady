@@ -42,10 +42,10 @@ export function Overview({
   onReanalyzeIndustry,
   onUpdateMeta,
   onShare,
-  deliverables,
-  activityEvents,
+  deliverables = [],
+  activityEvents = [],
   readiness,
-  resolvedContradictions,
+  resolvedContradictions = {},
   onSelectRequirement,
   onSelectContradiction,
   onNavigate,
@@ -85,33 +85,40 @@ export function Overview({
     )
   }, [analysis.detection_method, analysis.primary_industry])
 
+  const items = Array.isArray(analysis.items) ? analysis.items : []
+  const contradictions = Array.isArray(analysis.contradictions) ? analysis.contradictions : []
+  const statusCounts =
+    analysis.status_counts && typeof analysis.status_counts === 'object' ? analysis.status_counts : {}
+  const options = Array.isArray(industryOptions) ? industryOptions : []
+  const secondaryIndustries = Array.isArray(analysis.secondary_industries) ? analysis.secondary_industries : []
   const industryName = analysis.primary_industry_name ??
-    industryOptions.find((option) => option.id === (analysis.primary_industry ?? 'general'))?.name ??
+    options.find((option) => option.id === (analysis.primary_industry ?? 'general'))?.name ??
     'General project'
   const hasIndustryMetadata = Boolean(analysis.detection_method || analysis.knowledge_pack_version)
-  const secondaryIndustryNames = analysis.secondary_industry_names ??
-    (analysis.secondary_industries ?? [])
-      .map((id) => industryOptions.find((option) => option.id === id)?.name)
-      .filter((name): name is string => Boolean(name))
-  const industryGaps = analysis.items.filter(
+  const secondaryIndustryNames = Array.isArray(analysis.secondary_industry_names)
+    ? analysis.secondary_industry_names
+    : secondaryIndustries
+        .map((id) => options.find((option) => option.id === id)?.name)
+        .filter((name): name is string => Boolean(name))
+  const industryGaps = items.filter(
     (item) => item.industry_id && (item.status === 'Missing' || item.status === 'Unclear'),
   )
   const reanalysisNeeded = draftIndustry === 'auto'
     ? analysis.detection_method === 'manual' || !analysis.knowledge_pack_version
     : analysis.primary_industry !== draftIndustry || analysis.detection_method !== 'manual'
 
-  const total = analysis.items.length
+  const total = items.length
   const counts = useMemo(
     () => STATUS_ORDER.map((status) => ({
       status,
-      count: analysis.status_counts[STATUS_META[status].label] ??
-        analysis.items.filter((item) => normalizeStatus(item.status) === status).length,
+      count: statusCounts[STATUS_META[status].label] ??
+        items.filter((item) => normalizeStatus(item.status) === status).length,
     })),
-    [analysis],
+    [items, statusCounts],
   )
   const countFor = (status: Status) => counts.find((entry) => entry.status === status)?.count ?? 0
   const confirmedCount = countFor('confirmed')
-  const verifiedConfirmedCount = analysis.items.filter((item) => item.status === 'Confirmed' && Boolean(item.source_quote)).length
+  const verifiedConfirmedCount = items.filter((item) => item.status === 'Confirmed' && Boolean(item.source_quote)).length
   const coverageDisplay = confirmedCount > 0 ? `${Math.round(analysis.evidence_coverage_pct ?? 0)}%` : 'N/A'
   const verification = useMemo(
     () => buildVerificationSummary(analysis, resolvedContradictions),
@@ -120,8 +127,8 @@ export function Overview({
   const readinessPct = verification.verificationReadinessPct
   const completedDeliverables = deliverables.filter((item) => item.checked).length
   const deliverablesPct = deliverables.length > 0 ? Math.round((completedDeliverables / deliverables.length) * 100) : 0
-  const missingItems = analysis.items.filter((item) => item.status === 'Missing')
-  const openContradictions = analysis.contradictions.filter((item) => !resolvedContradictions[item.id])
+  const missingItems = items.filter((item) => item.status === 'Missing')
+  const openContradictions = contradictions.filter((item) => !resolvedContradictions[item.id])
   const previewContradictions = openContradictions.slice(0, 4)
   const previewMissingItems = missingItems.slice(0, Math.max(0, 4 - previewContradictions.length))
 
@@ -313,7 +320,7 @@ export function Overview({
             <div className="flex min-w-0 gap-2">
               <select id="overview-industry" value={draftIndustry} onChange={(event) => setDraftIndustry(event.target.value === 'auto' ? 'auto' : event.target.value as IndustryId)} className="h-9 min-w-0 flex-1 rounded-lg border border-[#D7E1ED] bg-white px-3 text-[13px] font-medium text-[#203954] shadow-[0_1px_2px_rgba(15,23,42,0.025)] transition focus:border-[#86A9D5] focus:outline-none focus:ring-2 focus:ring-blue-100 dark:border-white/10 dark:bg-background dark:text-foreground dark:focus:ring-blue-400/10">
                 <option value="auto">Automatic detection</option>
-                {industryOptions.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
+                {options.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
               </select>
               <button type="button" onClick={() => onReanalyzeIndustry(draftIndustry)} disabled={!reanalysisNeeded || reanalyzing} className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#1D4ED8] px-3 text-[12px] font-semibold text-white shadow-[0_2px_5px_rgba(29,78,216,0.16)] transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-[#8BA6D8] disabled:shadow-none dark:disabled:bg-blue-900/60">
                 {reanalyzing ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <RefreshCw className="size-3.5" aria-hidden="true" />}{reanalyzing ? 'Reanalyzing' : 'Reanalyze'}

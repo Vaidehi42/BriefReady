@@ -1,7 +1,10 @@
 'use client'
 
-import { Cpu, Loader2, RotateCcw, Sparkles } from 'lucide-react'
+import { useRef } from 'react'
+import { Cpu, FileText, Loader2, Mail, Plus, RotateCcw, Sparkles, Trash2, X } from 'lucide-react'
 import type { AnalysisMode, IndustryId } from '@/lib/api'
+import type { SourceRecord } from '@/lib/source-types'
+import { sourceTypeLabel } from '@/lib/sources'
 import { cn } from '@/lib/utils'
 
 export function NewAnalysisView({
@@ -19,6 +22,11 @@ export function NewAnalysisView({
   error,
   onLoadSample,
   onSubmit,
+  sources,
+  onAddFiles,
+  onAddTextSource,
+  onRemoveSource,
+  onRetrySource,
 }: {
   projectName: string
   onProjectNameChange: (name: string) => void
@@ -34,14 +42,24 @@ export function NewAnalysisView({
   error: string | null
   onLoadSample: () => void
   onSubmit: (e: React.FormEvent) => void
+  sources: SourceRecord[]
+  onAddFiles: (files: File[]) => void
+  onAddTextSource: (name: string, content: string, type: 'text' | 'email') => void
+  onRemoveSource: (id: string) => void
+  onRetrySource: (id: string) => void
 }) {
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const readyCount = sources.filter((s) => s.status === 'ready').length
+  const sourceCount = readyCount + (draftText.trim() ? 1 : 0)
+  const isMulti = sources.length > 0
+
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
       <div className="space-y-1">
         <p className="text-xs font-medium text-muted-foreground">Workspace / New Analysis</p>
         <h2 className="text-2xl font-semibold tracking-tight text-foreground">Start a new analysis</h2>
         <p className="text-sm text-muted-foreground">
-          Paste a client email, chat message, or project request to extract verified requirements, contradictions, and clarification questions.
+          Paste a client email, chat message, or project request, or add PDF, DOCX and email sources to analyse them together.
         </p>
       </div>
 
@@ -144,6 +162,85 @@ export function NewAnalysisView({
           />
         </div>
 
+        <div className="flex flex-col gap-2.5 rounded-lg border border-border bg-input/40 p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold text-foreground">Project documents and email sources</p>
+              <p className="text-[11px] text-muted-foreground">Supported formats: PDF, DOCX and .eml. You can also paste an email below.</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,.docx,.eml"
+                multiple
+                className="hidden"
+                onChange={(e) => {
+                  const files = Array.from(e.target.files ?? [])
+                  if (files.length > 0) onAddFiles(files)
+                  e.target.value = ''
+                }}
+              />
+              <button type="button" onClick={() => fileInputRef.current?.click()} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-[11px] font-medium text-foreground hover:bg-accent">
+                <Plus className="size-3.5" aria-hidden="true" /> Browse files
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const label = window.prompt('Source name', 'Text source')
+                  if (label === null) return
+                  const content = window.prompt('Paste the source text')
+                  if (content && content.trim()) onAddTextSource(label.trim() || 'Text source', content.trim(), 'text')
+                }}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-[11px] font-medium text-foreground hover:bg-accent"
+              >
+                <FileText className="size-3.5" aria-hidden="true" /> Add text source
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const label = window.prompt('Email source name', 'Client follow-up email')
+                  if (label === null) return
+                  const content = window.prompt('Paste the email content (subject, sender, body)')
+                  if (content && content.trim()) onAddTextSource(label.trim() || 'Client email', content.trim(), 'email')
+                }}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-[11px] font-medium text-foreground hover:bg-accent"
+              >
+                <Mail className="size-3.5" aria-hidden="true" /> Add email source
+              </button>
+            </div>
+          </div>
+
+          {sources.length === 0 ? (
+            <p className="text-[11px] text-muted-foreground">No extra sources yet. The text above is analysed as a single source.</p>
+          ) : (
+            <ul className="space-y-1.5">
+              <li className="text-[11px] font-medium text-muted-foreground">Added sources ({sources.length}{draftText.trim() ? ' + pasted request' : ''})</li>
+              {sources.map((source) => (
+                <li key={source.id} className="flex items-start justify-between gap-2 rounded-md border border-border bg-card px-2.5 py-2">
+                  <div className="min-w-0">
+                    <p className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-foreground">
+                      <span className="truncate">{source.name}</span>
+                      <span className="rounded bg-[#EEF4FC] px-1.5 py-0.5 text-[9px] font-semibold uppercase text-[#315C91] dark:bg-white/10 dark:text-blue-200">{sourceTypeLabel(source.type)}</span>
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                      {source.status === 'ready' && 'Ready for analysis'}
+                      {source.status === 'processing' && 'Extracting text...'}
+                      {source.status === 'error' && (source.error || 'Extraction failed')}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    {source.status === 'error' && (
+                      <button type="button" onClick={() => onRetrySource(source.id)} className="rounded border border-border bg-card px-2 py-1 text-[10px] font-medium text-foreground hover:bg-accent">Retry</button>
+                    )}
+                    <button type="button" onClick={() => onRemoveSource(source.id)} aria-label={`Remove ${source.name}`} className="rounded p-1 text-muted-foreground hover:text-destructive"><X className="size-3.5" aria-hidden="true" /></button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
         {examples.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[11px] font-medium text-muted-foreground">Examples:</span>
@@ -198,11 +295,15 @@ export function NewAnalysisView({
 
           <button
             type="submit"
-            disabled={analyzing || !draftText.trim() || draftText.length > 4000}
+            disabled={analyzing || sourceCount === 0 || (isMulti ? false : draftText.length > 4000)}
             className="inline-flex h-9 items-center gap-2 rounded-md bg-[#1D4ED8] px-5 text-xs font-medium text-white hover:bg-[#1E40AF] disabled:opacity-50"
           >
             {analyzing && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
-            {analyzing ? 'Analysing request...' : 'Analyse Request'}
+            {analyzing
+              ? 'Analysing...'
+              : isMulti
+                ? `Analyze All Sources (${sourceCount})`
+                : 'Analyse Request'}
           </button>
         </div>
       </form>

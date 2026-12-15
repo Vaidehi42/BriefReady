@@ -1,6 +1,7 @@
-import type { AnalyzeResponse, Brief } from '@/lib/api'
+import { normalizeAnalysis, type AnalyzeResponse, type Brief } from '@/lib/api'
 import type { ClarificationLogEntry, DeliverableEntry } from '@/lib/export'
 import type { Project } from '@/lib/models'
+import { normalizeWorkspaceData } from '@/lib/workspace-data'
 import type { Json } from './json'
 import type { ProjectRow, ProjectVersionRow } from './database.types'
 import { getSupabaseClient } from './client'
@@ -20,7 +21,7 @@ function parseAnalysis(value: Json): AnalyzeResponse {
   ) {
     throw new Error('A saved project contains an invalid analysis result.')
   }
-  return value as unknown as AnalyzeResponse
+  return normalizeAnalysis(value)
 }
 
 function parseDeliverables(value: Json): DeliverableEntry[] {
@@ -35,7 +36,26 @@ function parseDeliverables(value: Json): DeliverableEntry[] {
       typeof item.checked === 'boolean' &&
       (item.source === 'confirmed' || item.source === 'custom')
     ) {
-      deliverables.push({ label: item.label, checked: item.checked, source: item.source })
+      const rawCriteria: unknown[] = Array.isArray(item.criteria) ? item.criteria : []
+      const criteria = rawCriteria
+        .filter((c): c is Record<string, unknown> =>
+          typeof c === 'object' && c !== null && !Array.isArray(c) && typeof (c as Record<string, unknown>).text === 'string',
+        )
+        .map((c, index) => ({
+          id: typeof c.id === 'string' && c.id ? c.id : `ac-legacy-${index + 1}`,
+          text: c.text as string,
+          satisfied: Boolean(c.satisfied),
+          approved: Boolean(c.approved),
+          source: c.source === 'manual' ? ('manual' as const) : ('generated' as const),
+          createdAt: typeof c.createdAt === 'string' ? c.createdAt : new Date().toISOString(),
+        }))
+      deliverables.push({
+        label: item.label,
+        checked: item.checked,
+        source: item.source,
+        ...(criteria.length > 0 ? { criteria } : {}),
+        ...(typeof item.clientAccepted === 'boolean' ? { clientAccepted: item.clientAccepted } : {}),
+      })
     }
   }
   return deliverables
@@ -83,8 +103,13 @@ function displayDate(value: string): string {
     : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
-function rowToProject(row: ProjectRow): Project {
+export function rowToProject(row: ProjectRow): Project {
   const analysis = parseAnalysis(row.analysis_result)
+  const workspace = normalizeWorkspaceData(
+    typeof row.workspace_data === 'object' && row.workspace_data !== null && !Array.isArray(row.workspace_data)
+      ? row.workspace_data
+      : {},
+  )
   const originalBrief = row.original_brief
   if (originalBrief !== null && (typeof originalBrief !== 'object' || Array.isArray(originalBrief))) {
     throw new Error('A saved project contains an invalid original brief.')
@@ -107,12 +132,14 @@ function rowToProject(row: ProjectRow): Project {
     selectedQuestionIds: parseSelectedQuestions(row.selected_question_ids),
     deliverables: parseDeliverables(row.deliverables),
     clarificationLog: parseClarificationLog(row.clarification_log),
+    sources: workspace.sources,
+    decisions: workspace.decisions,
     inReviewHistory: row.in_review_history,
     legacyId: row.legacy_id,
   }
 }
 
-function projectToRow(ownerId: string, project: Project, omitId: boolean) {
+export function projectToRow(ownerId: string, project: Project, omitId: boolean) {
   const analysis = project.analysisResult
   const row = {
     ...(!omitId ? { id: project.id } : {}),
@@ -128,6 +155,7 @@ function projectToRow(ownerId: string, project: Project, omitId: boolean) {
     selected_question_ids: toJson(project.selectedQuestionIds),
     deliverables: toJson(project.deliverables),
     clarification_log: toJson(project.clarificationLog),
+    workspace_data: toJson({ sources: project.sources ?? [], decisions: project.decisions ?? [] }),
     analysis_version: project.analysisVersion,
     primary_industry: analysis.primary_industry ?? null,
     secondary_industries: toJson(analysis.secondary_industries ?? []),

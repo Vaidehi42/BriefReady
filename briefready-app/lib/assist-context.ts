@@ -11,6 +11,8 @@ export interface AssistBuildInput {
   deliverableEntries: DeliverableEntry[]
   pendingQuestion?: string
   readinessLabel: string
+  decisions?: Array<{ title: string; previousValue: string; currentValue: string; approvalStatus: string; author: string }>
+  sources?: Array<{ id: string; name: string; type: string; content: string }>
 }
 
 const CONTEXT_BUDGET = 18_000
@@ -59,7 +61,9 @@ export interface ProjectAssistPayload {
   }>
   briefFields: Array<{ label: string; value: string; status: string }>
   clarifications: Array<{ question: string; reply: string; updatedStatus: string }>
-  deliverables: Array<{ label: string; checked: boolean }>
+  deliverables: Array<{ label: string; checked: boolean; clientAccepted?: boolean; approvedCriteria?: number; openCriteria?: Array<{ text: string; satisfied: boolean; approved: boolean }> }>
+  decisions?: Array<{ title: string; previousValue: string; currentValue: string; approvalStatus: string; author: string }>
+  sources?: Array<{ id: string; name: string; type: string; excerpt: string }>
   selectedRequirement: {
     id: string
     text: string
@@ -171,6 +175,22 @@ export function buildProjectAssistPayload(
     deliverables: ctx.deliverableEntries.slice(0, 24).map((entry) => ({
       label: entry.label,
       checked: entry.checked,
+      clientAccepted: entry.clientAccepted,
+      approvedCriteria: (entry.criteria ?? []).filter((c) => c.approved).length,
+      openCriteria: (entry.criteria ?? []).filter((c) => !c.satisfied).slice(0, 6).map((c) => ({ text: c.text, satisfied: c.satisfied, approved: c.approved })),
+    })),
+    decisions: (ctx.decisions ?? []).slice(0, 24).map((d) => ({
+      title: d.title,
+      previousValue: d.previousValue,
+      currentValue: d.currentValue,
+      approvalStatus: d.approvalStatus,
+      author: d.author,
+    })),
+    sources: (ctx.sources ?? []).slice(0, 10).map((s) => ({
+      id: s.id,
+      name: s.name,
+      type: s.type,
+      excerpt: s.content.slice(0, 500),
     })),
     selectedRequirement: ctx.selectedItem
       ? {

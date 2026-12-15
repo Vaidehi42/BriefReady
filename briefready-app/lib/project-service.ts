@@ -23,6 +23,7 @@ export function getProject(id: string): Project | undefined {
 }
 
 export function createProjectFromAnalysis(params: {
+  id?: string
   ownerId: string
   analysis: AnalyzeResponse
   overrideName?: string
@@ -33,9 +34,11 @@ export function createProjectFromAnalysis(params: {
   selectedQuestionIds?: Record<string, boolean>
   inReviewHistory?: boolean
   legacyId?: string | null
+  sources?: Project['sources']
+  decisions?: Project['decisions']
 }): Project {
   const meta = deriveProjectMetadata(params.analysis, {
-    id: createStableProjectId(),
+    id: params.id ?? createStableProjectId(),
     overrideName: params.overrideName,
     readinessLabel: params.readinessLabel,
   })
@@ -57,6 +60,8 @@ export function createProjectFromAnalysis(params: {
     selectedQuestionIds: params.selectedQuestionIds ?? {},
     deliverables: params.deliverables,
     clarificationLog: params.clarificationLog ?? [],
+    sources: params.sources ?? [],
+    decisions: params.decisions ?? [],
     inReviewHistory: params.inReviewHistory ?? true,
     legacyId: params.legacyId ?? null,
   }
@@ -94,6 +99,8 @@ export function upsertSampleProject(params: {
     selectedQuestionIds: Object.fromEntries(params.analysis.questions.map((question) => [question.id, true])),
     deliverables: params.deliverables,
     clarificationLog: [],
+    sources: [],
+    decisions: [],
     inReviewHistory: false,
     legacyId: null,
   }

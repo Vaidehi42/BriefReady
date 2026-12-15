@@ -1,11 +1,13 @@
-import type { AnalyzeResponse } from './api'
+import { normalizeAnalysis, type AnalyzeResponse } from './api'
+import type { DeliverableEntry } from './export'
 
 export interface SavedReview {
   id: string
   title: string
   savedAt: string
   analysis: AnalyzeResponse
-  customDeliverables?: Array<{ label: string; checked: boolean; source: 'confirmed' | 'custom' }>
+  /** Deliverables with acceptance criteria and client acceptance state. */
+  customDeliverables?: DeliverableEntry[]
 }
 
 const STORAGE_KEY = 'briefready_v1_reviews'
@@ -22,10 +24,12 @@ export function loadHistory(): SavedReview[] {
     const seen = new Set<string>()
     const deduped: SavedReview[] = []
     for (const item of parsed as SavedReview[]) {
-      const sig = `${item.title}|${item.analysis?.original_text ?? ''}`
+      if (!item || typeof item !== 'object') continue
+      const analysis = normalizeAnalysis(item.analysis)
+      const sig = `${item.title}|${analysis.original_text}`
       if (seen.has(sig)) continue
       seen.add(sig)
-      deduped.push(item)
+      deduped.push({ ...item, analysis })
     }
     if (deduped.length !== parsed.length) {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(deduped))
@@ -51,19 +55,21 @@ export function readLocalReviewsForMigration(): SavedReview[] {
     throw new Error('Saved local review history has an unexpected format. The original browser data was left untouched.')
   }
 
-  return parsed.filter((item): item is SavedReview => {
-    return (
-      typeof item === 'object' &&
-      item !== null &&
-      typeof item.id === 'string' &&
-      typeof item.title === 'string' &&
-      typeof item.analysis === 'object' &&
-      item.analysis !== null &&
-      typeof item.analysis.original_text === 'string' &&
-      Array.isArray(item.analysis.items) &&
-      Array.isArray(item.analysis.questions)
-    )
-  })
+  return parsed
+    .filter((item): item is SavedReview => {
+      return (
+        typeof item === 'object' &&
+        item !== null &&
+        typeof item.id === 'string' &&
+        typeof item.title === 'string' &&
+        typeof item.analysis === 'object' &&
+        item.analysis !== null &&
+        typeof item.analysis.original_text === 'string' &&
+        Array.isArray(item.analysis.items) &&
+        Array.isArray(item.analysis.questions)
+      )
+    })
+    .map((review) => ({ ...review, analysis: normalizeAnalysis(review.analysis) }))
 }
 
 export function saveReview(review: SavedReview): SavedReview[] {

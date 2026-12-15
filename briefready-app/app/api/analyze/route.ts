@@ -4,6 +4,7 @@ import { getEngine } from '@/server/engine'
 import { GeminiError } from '@/server/gemini'
 import { checkRateLimit } from '@/server/rate-limit'
 import type { IndustryId } from '@/lib/api'
+import { chunkSourceText, mergeSourceAnalyses, type AnalysisSource, type SourcePart } from '@/lib/multi-source'
 
 // POST /api/analyze
 // Request:  { text: string, mode?: "ai" | "deterministic", industry_override?: IndustryId } (default mode "ai")
@@ -20,21 +21,37 @@ export async function POST(request: Request) {
     )
   }
 
-  let body: { text?: unknown; mode?: unknown; industry_override?: unknown }
+  let body: { text?: unknown; mode?: unknown; industry_override?: unknown; sources?: unknown }
   try {
     const raw = await request.json()
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
       return NextResponse.json({ detail: 'Invalid request body.' }, { status: 400 })
     }
-    body = raw as { text?: unknown; mode?: unknown; industry_override?: unknown }
+    body = raw as { text?: unknown; mode?: unknown; industry_override?: unknown; sources?: unknown }
   } catch {
     return NextResponse.json({ detail: 'Invalid request body.' }, { status: 400 })
   }
 
-  const text = typeof body.text === 'string' ? body.text.replace(/\r\n?/g, '\n') : ''
   const mode: AnalysisModeRequest = body.mode === 'deterministic' ? 'deterministic' : 'ai'
-  if (!text.trim()) return NextResponse.json({ detail: 'Paste a project request first.' }, { status: 400 })
-  if (text.length > MAX_INPUT_CHARS) {
+  const rawSources = Array.isArray(body.sources) ? body.sources : null
+  let sources: AnalysisSource[] = []
+  if (rawSources) {
+    for (const entry of rawSources.slice(0, 10)) {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue
+      const source = entry as Record<string, unknown>
+      const id = typeof source.id === 'string' ? source.id : ''
+      const name = typeof source.name === 'string' ? source.name : 'Source'
+      const text = typeof source.text === 'string' ? source.text.replace(/\r\n?/g, '\n').slice(0, 20000) : ''
+      const type = source.type === 'pdf' || source.type === 'docx' || source.type === 'email' ? source.type : 'text'
+      if (!id || !text.trim()) continue
+      sources.push({ id, name, type, text })
+    }
+  }
+  const text = typeof body.text === 'string' ? body.text.replace(/\r\n?/g, '\n') : ''
+  if (sources.length === 0 && !text.trim()) {
+    return NextResponse.json({ detail: 'Paste a project request first.' }, { status: 400 })
+  }
+  if (sources.length === 0 && text.length > MAX_INPUT_CHARS) {
     return NextResponse.json(
       { detail: `The request is ${text.length} characters; the limit is ${MAX_INPUT_CHARS}.` },
       { status: 413 },
@@ -51,7 +68,30 @@ export async function POST(request: Request) {
   }
 
   try {
-    return NextResponse.json(await runAnalysis(text, mode, industryOverride))
+    if (sources.length === 0) {
+      return NextResponse.json(await runAnalysis(text, mode, industryOverride))
+    }
+    const parts: SourcePart[] = []
+    let chunkBudget = 10
+    for (const source of sources) {
+      const chunks = chunkSourceText(source.text)
+      for (const chunk of chunks) {
+        if (chunkBudget <= 0) break
+        chunkBudget -= 1
+        const result = await runAnalysis(chunk, mode, industryOverride)
+        parts.push({
+          sourceId: source.id,
+          sourceName: source.name,
+          sourceType: source.type,
+          sourceText: source.text,
+          result,
+        })
+      }
+    }
+    if (parts.length === 0) {
+      return NextResponse.json({ detail: 'Add at least one readable source before analysis.' }, { status: 400 })
+    }
+    return NextResponse.json(mergeSourceAnalyses(sources, parts))
   } catch (err) {
     if (err instanceof GeminiError && err.status === 503) {
       return NextResponse.json(

@@ -1,6 +1,7 @@
 import type { AnalysisMode, AnalyzeResponse, Contradiction, RequirementItem } from './api'
 import { findRelevantItems } from './assist-context'
 import type { ClarificationLogEntry, DeliverableEntry } from './export'
+import type { DecisionRecord } from './workspace-data'
 
 export interface AssistantContext {
   tab: string
@@ -22,6 +23,10 @@ export interface AssistantContext {
   pendingQuestion?: string
   readinessLabel: string
   readinessDetail: string
+  sources?: Array<{ id: string; name: string; type: string; content: string }>
+  decisions?: DecisionRecord[]
+  scopeSummary?: string | null
+  dependencyLabels?: string[]
 }
 
 export interface AssistantMessage {
@@ -82,9 +87,19 @@ export function getSuggestedQuestions(tab: string, hasSelectedItem: boolean): st
     case 'deliverables':
       return ['How do I use the checklist?', 'What deliverables are expected?']
     case 'scope-changes':
-      return ['How do I compare scope changes?', 'What changed after the client clarification?']
+      return ['How do I compare scope changes?', 'What changed from the previous scope?', 'Which deliverables are affected by a scope change?']
     case 'exports':
       return ['Which report should I share with my client?']
+    case 'sources':
+      return ['Which document or email contains the approved budget?', 'Which source supports the confirmed requirements?']
+    case 'decisions':
+      return ['What decisions has the client confirmed?', 'Which decisions still need approval?']
+    case 'dependency-map':
+      return ['Which requirements are blocking my project?', 'Which requirements have contradictory evidence?']
+    case 'industry':
+      return ['What industry-specific information is missing?', 'Which best practices are only suggestions?']
+    case 'deliverables':
+      return ['Which acceptance criteria are incomplete?', 'What deliverables are expected?']
     default:
       return ['What should I do next?', 'Which requirements contradict one another?']
   }
@@ -268,6 +283,21 @@ export function answerOffline(
   }
 
   if (looksLike(q, 'budget', 'cost', 'price')) {
+    if (/document|email|source|file|contain|where/.test(q)) {
+      const budgetSources = (ctx.sources ?? []).filter((s) => /(?:₹|rs\.?|inr|\$|€|£)\s*[\d,]+|\bbudget\b/i.test(s.content))
+      if (budgetSources.length > 0) {
+        const mentions = budgetSources.map((source) => {
+          const match = /(?:₹|rs\.?|inr|\$|€|£)\s*[\d,]+|\b[^.\n]*budget[^.\n]*/i.exec(source.content)
+          return `${source.name}${match ? ` ("${match[0].trim().slice(0, 80)}")` : ''}`
+        })
+        return {
+          matched: true,
+          text: `Budget information appears in: ${mentions.join('; ')}. ${ctx.contradictions.some((c) => /budget/i.test(c.topic)) ? 'Sources conflict on the budget; client confirmation is required before treating an amount as final.' : 'Confirm which amount the client approved before treating it as final.'}`,
+          action: { label: 'Open Source Library', tab: 'sources' },
+          mode: 'offline',
+        }
+      }
+    }
     const budgets = items.filter((item) => item.category === 'Budget' || /budget|₹|\$|eur|inr/i.test(item.text))
     const conflict = ctx.contradictions.find((c) => /budget/i.test(c.topic))
     if (conflict && !ctx.resolvedContradictionIds?.[conflict.id]) {
@@ -280,7 +310,7 @@ export function answerOffline(
     if (budgets[0]) {
       return {
         matched: true,
-        text: `Budget evidence: ${budgets.map((item) => `${item.text} (${item.status})`).join('; ')}.`,
+        text: `Budget evidence: ${budgets.map((item) => `${item.text} (${item.status})${item.source_refs?.[0]?.source_name ? ` — ${item.source_refs[0].source_name}` : ''}`).join('; ')}.`,
         evidenceRef: budgets[0].source_quote
           ? { id: budgets[0].id, quote: budgets[0].source_quote, status: budgets[0].status }
           : undefined,
@@ -329,6 +359,169 @@ export function answerOffline(
           ? 'No deliverables checklist items have been generated yet.'
           : `Expected deliverables (${ctx.deliverablesCompleted}/${ctx.deliverablesTotal} complete): ${labels.slice(0, 12).join('; ')}.`,
       action: { label: 'Open Deliverables Checklist', tab: 'deliverables' },
+      mode: 'offline',
+    }
+  }
+
+  if (looksLike(q, 'blocking', 'block ', 'blocks', 'blocker') || (/which requirements/.test(q) && /deliverable|block/.test(q))) {
+    const open = items.filter((item) => item.status === 'Unclear' || item.status === 'Missing')
+    const openContradictions = ctx.contradictions.filter((c) => !ctx.resolvedContradictionIds?.[c.id])
+    const deliverableWords = q.replace(/which|what|requirements?|blocking|my|deliverable|the|is|are|\?/g, ' ').split(/\s+/).filter((w) => w.length > 3)
+    const relatedDeliverable = ctx.deliverableEntries.find((d) => deliverableWords.some((w) => d.label.toLowerCase().includes(w)))
+    const relatedOpen = relatedDeliverable
+      ? open.filter((item) => `${item.text} ${item.reason ?? ''} ${item.source_quote ?? ''}`.toLowerCase().split(/\s+/).some((w) => relatedDeliverable.label.toLowerCase().includes(w) || w.length > 4 && relatedDeliverable.label.toLowerCase().includes(w)))
+      : open
+    if (open.length === 0 && openContradictions.length === 0) {
+      return { matched: true, text: 'No unresolved requirements or contradictions are currently blocking this project.', mode: 'offline' }
+    }
+    const focus = relatedOpen.length > 0 ? relatedOpen : open
+    const details = focus.slice(0, 5).map((item) => `${item.text} [${item.status}]${item.source_quote ? ` — "${item.source_quote}"` : ''}`)
+    if (openContradictions.length > 0) {
+      details.push(...openContradictions.slice(0, 2).map((c) => `Contradiction: ${c.topic} ("${c.quote_a}" vs "${c.quote_b}")`))
+    }
+    return {
+      matched: true,
+      text: `${relatedDeliverable ? `For deliverable "${relatedDeliverable.label}": ` : ''}${details.length} unresolved item(s) may block progress: ${details.join('; ')}.`,
+      action: { label: 'Open Requirement Review', tab: 'requirements' },
+      mode: 'offline',
+    }
+  }
+
+  if (looksLike(q, 'contains the approved budget', 'which document', 'which email', 'which source', 'contains the budget', 'approved budget')) {
+    const budgetSources = (ctx.sources ?? []).filter((s) => /(?:₹|rs\.?|inr|\$|€|£)\s*[\d,]+|\bbudget\b/i.test(s.content))
+    if (budgetSources.length > 0) {
+      const mentions = budgetSources.map((source) => {
+        const match = /(?:₹|rs\.?|inr|\$|€|£)\s*[\d,]+|\b[^.\n]*budget[^.\n]*/i.exec(source.content)
+        return `${source.name}${match ? ` ("${match[0].trim().slice(0, 80)}")` : ''}`
+      })
+      const confirmedBudget = items.find((item) => /budget/i.test(item.text) && item.source_quote)
+      return {
+        matched: true,
+        text: `Budget information appears in: ${mentions.join('; ')}.${confirmedBudget ? ` Confirmed requirement: ${confirmedBudget.text} — "${confirmedBudget.source_quote}".` : ' Confirm which amount the client approved before treating it as final.'}`,
+        action: { label: 'Open Source Library', tab: 'sources' },
+        mode: 'offline',
+      }
+    }
+    const budgetItems = items.filter((item) => /budget/i.test(item.text) && item.source_quote)
+    if (budgetItems.length > 0) {
+      const refs = budgetItems.flatMap((item) => item.source_refs ?? [])
+      return {
+        matched: true,
+        text: `Budget evidence: ${budgetItems.map((item) => `${item.text} — "${item.source_quote}"${item.source_refs?.[0] ? ` (${item.source_refs[0].source_name}${item.source_refs[0].locator ? ` · ${item.source_refs[0].locator}` : ''})` : ''}`).join('; ')}.${refs.length === 0 ? ' The original pasted request is the source.' : ''}`,
+        action: { label: 'Open Source Library', tab: 'sources' },
+        mode: 'offline',
+      }
+    }
+  }
+
+  if (looksLike(q, 'decisions has the client confirmed', 'client confirmed decisions', 'client-confirmed decisions', 'which decisions', 'confirmed decisions')) {
+    const decisions = ctx.decisions ?? []
+    const confirmed = decisions.filter((d) => d.approvalStatus === 'client_confirmed' || d.approvalStatus === 'approved')
+    if (confirmed.length === 0) {
+      return {
+        matched: true,
+        text: decisions.length > 0
+          ? `No client-confirmed decisions are recorded yet. ${decisions.length} decision(s) are waiting for approval: ${decisions.slice(0, 5).map((d) => `${d.title} (${d.approvalStatus.replace(/_/g, ' ')})`).join('; ')}.`
+          : 'No decisions are recorded for this project yet.',
+        action: { label: 'Open Decision Log', tab: 'decisions' },
+        mode: 'offline',
+      }
+    }
+    return {
+      matched: true,
+      text: `Confirmed decisions (${confirmed.length}): ${confirmed.slice(0, 6).map((d) => `${d.title} → ${d.currentValue} (${d.approvalStatus.replace(/_/g, ' ')})`).join('; ')}.`,
+      action: { label: 'Open Decision Log', tab: 'decisions' },
+      mode: 'offline',
+    }
+  }
+
+  if (looksLike(q, 'what changed', 'previous scope', 'scope changed', 'changed from the')) {
+    if (ctx.scopeSummary) {
+      return {
+        matched: true,
+        text: ctx.scopeSummary,
+        action: { label: 'Open Scope Changes', tab: 'scope-changes' },
+        mode: 'offline',
+      }
+    }
+    return {
+      matched: true,
+      text: 'No scope comparison has been accepted or recorded yet for this project. Open Scope Changes, compare the client update against the baseline, and accept or reject each item.',
+      action: { label: 'Open Scope Changes', tab: 'scope-changes' },
+      mode: 'offline',
+    }
+  }
+
+  if (looksLike(q, 'deliverables are affected', 'deliverables affected', 'affected by a scope')) {
+    if (ctx.scopeSummary) {
+      return {
+        matched: true,
+        text: ctx.scopeSummary,
+        action: { label: 'Open Scope Changes', tab: 'scope-changes' },
+        mode: 'offline',
+      }
+    }
+    const changedDeliverables = ctx.deliverableEntries.filter((d) => !d.checked)
+    return {
+      matched: true,
+      text: changedDeliverables.length > 0
+        ? `No scope change is recorded yet. Pending deliverables that may need review: ${changedDeliverables.slice(0, 8).map((d) => d.label).join('; ')}.`
+        : 'No scope change is recorded yet, and all deliverables are marked complete internally.',
+      action: { label: 'Open Dependency Map', tab: 'dependency-map' },
+      mode: 'offline',
+    }
+  }
+
+  if (looksLike(q, 'acceptance criteria', 'criteria are incomplete', 'criteria incomplete')) {
+    const withCriteria = ctx.deliverableEntries.filter((d) => (d.criteria ?? []).length > 0)
+    if (withCriteria.length === 0) {
+      return {
+        matched: true,
+        text: 'No acceptance criteria have been added yet. Open Deliverables Checklist and use "Generate criteria" on a deliverable.',
+        action: { label: 'Open Deliverables Checklist', tab: 'deliverables' },
+        mode: 'offline',
+      }
+    }
+    const incomplete = withCriteria.map((d) => {
+      const criteria = d.criteria ?? []
+      const open = criteria.filter((c) => !c.satisfied)
+      return { label: d.label, total: criteria.length, done: criteria.length - open.length, open: open.map((c) => c.text) }
+    })
+    return {
+      matched: true,
+      text: `Incomplete acceptance criteria: ${incomplete.map((entry) => `${entry.label} ${entry.done}/${entry.total} satisfied${entry.open.length ? ` — open: ${entry.open.slice(0, 3).join('; ')}` : ''}`).join(' | ')}.`,
+      action: { label: 'Open Deliverables Checklist', tab: 'deliverables' },
+      mode: 'offline',
+    }
+  }
+
+  if (looksLike(q, 'industry-specific', 'industry specific', 'industry information', 'industry missing')) {
+    const industryOpen = items.filter((item) => item.industry_id && (item.status === 'Missing' || item.status === 'Unclear'))
+    const industryQuestions = (ctx.analysis?.questions ?? []).filter((question) => question.qkey?.startsWith('industry:'))
+    if (industryOpen.length === 0 && industryQuestions.length === 0) {
+      return {
+        matched: true,
+        text: `No industry-specific missing information is detected for ${ctx.analysis?.primary_industry_name ?? 'this industry'}.`,
+        action: { label: 'Open Industry Intelligence', tab: 'industry' },
+        mode: 'offline',
+      }
+    }
+    return {
+      matched: true,
+      text: `Industry-specific gaps: ${industryOpen.slice(0, 6).map((item) => `${item.text} [${item.status}]`).join('; ')}${industryQuestions.length ? ` Clarification questions: ${industryQuestions.slice(0, 4).map((question) => question.question).join('; ')}` : ''}.`,
+      action: { label: 'Open Industry Intelligence', tab: 'industry' },
+      mode: 'offline',
+    }
+  }
+
+  if (looksLike(q, 'contradictory evidence', 'contradictory', 'which requirements have contradic')) {
+    if (ctx.contradictions.length === 0) {
+      return { matched: true, text: 'No contradictory evidence is currently detected for this project.', action: { label: 'Open Requirement Review', tab: 'requirements' }, mode: 'offline' }
+    }
+    return {
+      matched: true,
+      text: `${ctx.contradictions.length} contradiction(s): ${ctx.contradictions.map((c) => `${c.topic}${c.source_ref_a || c.source_ref_b ? ` (${[c.source_ref_a?.source_name, c.source_ref_b?.source_name].filter(Boolean).join(' vs ')})` : ''}: "${c.quote_a}" vs "${c.quote_b}"${ctx.resolvedContradictionIds?.[c.id] ? ' [resolved]' : ' [open]'}`).join('; ')}.`,
+      action: { label: 'Open Requirement Review', tab: 'requirements' },
       mode: 'offline',
     }
   }

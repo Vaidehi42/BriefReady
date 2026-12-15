@@ -34,9 +34,11 @@ export function buildVerificationSummary(
   resolvedContradictions: Record<string, boolean> = {},
 ): VerificationSummary {
   const items: VerificationItem[] = []
-  const openConflicts = analysis.contradictions.filter((c) => !resolvedContradictions[c.id])
+  const requirementItems = Array.isArray(analysis.items) ? analysis.items : []
+  const contradictions = Array.isArray(analysis.contradictions) ? analysis.contradictions : []
+  const openConflicts = contradictions.filter((c) => !resolvedContradictions[c.id])
 
-  for (const item of analysis.items) {
+  for (const item of requirementItems) {
     if (item.status === 'Confirmed' && item.source_quote) {
       items.push({
         id: `ok-${item.id}`,
@@ -98,7 +100,7 @@ export function buildVerificationSummary(
   for (const contradiction of openConflicts) {
     items.push(conflictItem(contradiction, false))
   }
-  for (const contradiction of analysis.contradictions.filter((c) => resolvedContradictions[c.id])) {
+  for (const contradiction of contradictions.filter((c) => resolvedContradictions[c.id])) {
     items.push(conflictItem(contradiction, true))
   }
 
@@ -112,18 +114,17 @@ export function buildVerificationSummary(
   }
   for (const item of items) counts[item.bucket] += 1
 
-  const confirmed = analysis.items.filter((i) => i.status === 'Confirmed')
+  const confirmed = requirementItems.filter((i) => i.status === 'Confirmed')
   const evidenceCoveragePct =
     confirmed.length > 0 ? Math.round((confirmed.filter((i) => i.source_quote).length / confirmed.length) * 100) : null
-  const classified = analysis.items.filter((i) => i.status !== 'Suggested')
+  const classified = requirementItems.filter((i) => i.status !== 'Suggested')
   const clearCount = classified.filter((i) => i.status === 'Confirmed').length
   const clarityPct = classified.length > 0 ? Math.round((clearCount / classified.length) * 100) : 100
   const contradictionResolutionPct =
-    analysis.contradictions.length === 0
+    contradictions.length === 0
       ? 100
       : Math.round(
-          (analysis.contradictions.filter((c) => resolvedContradictions[c.id]).length / analysis.contradictions.length) *
-            100,
+          (contradictions.filter((c) => resolvedContradictions[c.id]).length / contradictions.length) * 100,
         )
 
   const blockerCount =

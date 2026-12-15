@@ -9,7 +9,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --import tsx --test tests/engine.test.mjs tests/scope-comparison.test.mjs"
+    "test": "node --import tsx --test tests/engine.test.mjs tests/scope-comparison.test.mjs tests/feature-expansion.test.mjs tests/persistence.test.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",
@@ -19,10 +19,13 @@
     "@vercel/analytics": "1.6.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "docx": "^9.16.2",
     "framer-motion": "^15.0.2",
     "jspdf": "^4.2.1",
     "lucide-react": "^1.16.0",
+    "mammoth": "^1.13.1",
     "next": "16.4.6",
+    "pdfjs-dist": "^5.6.205",
     "react": "^19",
     "react-dom": "^19",
     "shadcn": "^4.11.0",

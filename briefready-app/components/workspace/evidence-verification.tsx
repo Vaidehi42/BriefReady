@@ -30,18 +30,21 @@ export function EvidenceVerification({
   projectName,
   sourceOpen,
   onShare,
+  sources = [],
 }: {
   analysis: AnalyzeResponse
   resolvedContradictions?: Record<string, boolean>
   projectName: string
   sourceOpen: boolean
   onShare: () => void
+  sources?: Array<{ id: string; name: string }>
 }) {
   const { items, contradictions = [], original_text: originalText } = analysis
 
   const [selectedId, setSelectedId] = useState<string>(items[0]?.id ?? '')
   const [selectedContradictionId, setSelectedContradictionId] = useState<string | null>(null)
   const [filter, setFilter] = useState<Status | 'all' | 'contradictions'>('all')
+  const [sourceFilter, setSourceFilter] = useState<string>('all')
   const [mobilePane, setMobilePane] = useState<'source' | 'requirements'>('requirements')
   const sourceRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
@@ -69,7 +72,38 @@ export function EvidenceVerification({
     return segmentSource(originalText, spans)
   }, [originalText, items, contradictions])
 
-  const visible = items.filter((r) => filter !== 'contradictions' && (filter === 'all' || normalizeStatus(r.status) === filter))
+  const sourceOptions = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const source of sources) map.set(source.id, source.name)
+    for (const item of items) {
+      for (const ref of item.source_refs ?? []) {
+        if (!map.has(ref.source_id)) map.set(ref.source_id, ref.source_name)
+      }
+    }
+    for (const contradiction of contradictions) {
+      for (const ref of contradiction.source_refs ?? []) {
+        if (!map.has(ref.source_id)) map.set(ref.source_id, ref.source_name)
+      }
+    }
+    return Array.from(map.entries()).map(([id, name]) => ({ id, name }))
+  }, [items, contradictions, sources])
+
+  const visible = items.filter((r) => {
+    if (filter === 'contradictions') return false
+    if (filter !== 'all' && normalizeStatus(r.status) !== filter) return false
+    if (sourceFilter !== 'all') {
+      const refs = r.source_refs ?? []
+      if (refs.length > 0) return refs.some((ref) => ref.source_id === sourceFilter)
+      return normalizeStatus(r.status) !== 'confirmed'
+    }
+    return true
+  })
+  const visibleContradictions = sourceFilter === 'all'
+    ? contradictions
+    : contradictions.filter((c) => {
+        const refs = c.source_refs ?? []
+        return refs.length === 0 || refs.some((ref) => ref.source_id === sourceFilter)
+      })
   const effectiveSelectedId = byId[selectedId] ? selectedId : (visible[0]?.id ?? items[0]?.id ?? '')
 
   const selectFromList = (id: string) => {
@@ -339,7 +373,18 @@ export function EvidenceVerification({
               <Layers3 className="size-4 text-[#476A93] dark:text-blue-200" aria-hidden="true" />
               {filter === 'contradictions' ? `Contradictions (${contradictions.length})` : `Extracted requirements (${items.length})`}
             </h2>
-            <div className="flex w-full flex-wrap gap-1.5 md:w-auto" role="group" aria-label="Filter by status">
+            <div className="flex w-full flex-wrap items-center gap-1.5 md:w-auto" role="group" aria-label="Filter by status">
+              {sourceOptions.length > 1 && (
+                <select
+                  value={sourceFilter}
+                  onChange={(e) => setSourceFilter(e.target.value)}
+                  aria-label="Filter by source"
+                  className="h-7 rounded-md border border-border bg-card px-2 text-[10px] font-medium text-foreground"
+                >
+                  <option value="all">All sources</option>
+                  {sourceOptions.map((source) => <option key={source.id} value={source.id}>{source.name}</option>)}
+                </select>
+              )}
               <button
                 type="button"
                 onClick={() => setFilter('all')}
@@ -380,9 +425,9 @@ export function EvidenceVerification({
 
           <ul ref={listRef} className="requirement-review-scrollbar min-h-0 flex-1 divide-y divide-[#E7ECF3] overflow-y-auto dark:divide-white/10">
             {filter === 'contradictions' ? (
-              contradictions.length === 0 ? (
+              visibleContradictions.length === 0 ? (
                 <li className="px-5 py-10 text-center text-xs text-muted-foreground">No contradictions detected.</li>
-              ) : contradictions.map((contradiction) => (
+              ) : visibleContradictions.map((contradiction) => (
                 <li key={contradiction.id} data-contra={contradiction.id}>
                   <button
                     type="button"
@@ -393,8 +438,14 @@ export function EvidenceVerification({
                       Contradiction · {contradiction.topic}
                     </span>
                     <span className="grid w-full gap-2 text-xs leading-relaxed sm:grid-cols-2">
-                      <span className="rounded border border-border bg-card p-2.5 text-foreground">“{contradiction.quote_a}”</span>
-                      <span className="rounded border border-border bg-card p-2.5 text-foreground">“{contradiction.quote_b}”</span>
+                      <span className="rounded border border-border bg-card p-2.5 text-foreground">
+                        {contradiction.source_ref_a && <span className="mb-1 block text-[10px] font-semibold not-italic text-purple-700 dark:text-purple-300">{contradiction.source_ref_a.source_name}{contradiction.source_ref_a.locator ? ` · ${contradiction.source_ref_a.locator}` : ''}</span>}
+                        “{contradiction.quote_a}”
+                      </span>
+                      <span className="rounded border border-border bg-card p-2.5 text-foreground">
+                        {contradiction.source_ref_b && <span className="mb-1 block text-[10px] font-semibold not-italic text-purple-700 dark:text-purple-300">{contradiction.source_ref_b.source_name}{contradiction.source_ref_b.locator ? ` · ${contradiction.source_ref_b.locator}` : ''}</span>}
+                        “{contradiction.quote_b}”
+                      </span>
                     </span>
                   </button>
                 </li>
@@ -430,6 +481,21 @@ export function EvidenceVerification({
                           <Quote className="mt-0.5 size-3 shrink-0 text-[#3975BF]" aria-hidden="true" />
                           <span>&ldquo;{req.source_quote}&rdquo;</span>
                         </p>
+                      )}
+                      {(req.source_refs ?? []).length > 0 && (
+                        <span className="flex flex-wrap gap-1">
+                          {(req.source_refs ?? []).map((ref, refIdx) => (
+                            <button
+                              key={`${ref.source_id}-${refIdx}`}
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); setSourceFilter(ref.source_id) }}
+                              title={ref.quote ?? undefined}
+                              className="rounded border border-[#DCE5F2] bg-[#F8FAFD] px-1.5 py-0.5 text-[10px] font-medium text-[#315C91] hover:bg-[#EAF2FF] dark:border-white/10 dark:bg-white/5 dark:text-blue-200"
+                            >
+                              {ref.source_name}{ref.locator ? ` · ${ref.locator}` : ''}
+                            </button>
+                          ))}
+                        </span>
                       )}
                       {req.reason && <p className="text-[11px] leading-relaxed text-[#64748B] dark:text-slate-400">{req.reason}</p>}
                     </button>

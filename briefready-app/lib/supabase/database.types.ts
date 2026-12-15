@@ -42,6 +42,7 @@ export type ProjectRow = {
   knowledge_pack_version: string | null
   in_review_history: boolean
   archived_at: string | null
+  workspace_data: Json
   created_at: string
   updated_at: string
 }

@@ -10,6 +10,7 @@ import { getDeterministicSample } from '@/lib/deterministic-engine'
 import { listProjects, upsertSampleProject } from '@/lib/project-service'
 import type { Project } from '@/lib/models'
 import { loadCloudProjects } from '@/lib/supabase/project-repository'
+import { describePersistenceError } from '@/lib/persistence-error'
 
 type CloudProject = Awaited<ReturnType<typeof loadCloudProjects>>[number] | Project
 
@@ -79,7 +80,7 @@ export function ProjectSelectionScreen() {
       })
       .catch((err: unknown) => {
         if (!active) return
-        setError(err instanceof Error ? err.message : 'Unable to load your projects.')
+        setError(describePersistenceError(err, 'Unable to load your projects.'))
       })
       .finally(() => {
         if (active) setLoading(false)

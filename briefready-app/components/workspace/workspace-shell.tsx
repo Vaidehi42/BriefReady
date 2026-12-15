@@ -13,10 +13,15 @@ import {
   Columns2,
   CircleHelp,
   Download,
+  FileStack,
   FileText,
   FolderKanban,
+  Gavel,
+  Building2,
   GitCompareArrows,
   History,
+  Network,
+  Plug,
   LayoutGrid,
   ListChecks,
   Loader2,
@@ -44,6 +49,8 @@ import { useAuth } from '@/components/auth/auth-provider'
 import {
   ApiError,
   analyzeSmart,
+  analyzeSourcesSmart,
+  normalizeAnalysis,
   normalizeStatus,
   type AnalysisMode,
   type AnalyzeResponse,
@@ -123,23 +130,49 @@ import {
   type PublishedBrief,
 } from '@/lib/supabase/client-portal-repository'
 import { StructuredBrief } from './structured-brief'
+import { SourceLibrary } from './source-library'
+import { DecisionLog, type DecisionFormValues } from './decision-log'
+import { DependencyMap } from './dependency-map'
+import { IndustryIntelligenceView } from './industry-intelligence'
+import { IntegrationsPage } from './integrations'
+import { makeSourceId, type SourceRecord } from '@/lib/source-types'
+import { extractSourceFile, parseEml, sourceTypeLabel } from '@/lib/sources'
+import { chunkSourceText, invalidateSourceEvidence, mergeSourceAnalyses, type AnalysisSource, type SourcePart } from '@/lib/multi-source'
+import {
+  decisionFromClarification,
+  decisionFromContradiction,
+  decisionFromScopeItem,
+  decisionSourceRefsFromAnalysis,
+  loadLocalWorkspaceData,
+  saveLocalWorkspaceData,
+  upsertDecision,
+  type DecisionInput,
+  type DecisionRecord,
+} from '@/lib/workspace-data'
+import type { ScopeComparisonItem } from '@/lib/scope-comparison'
+import { describePersistenceError } from '@/lib/persistence-error'
 
 export type WorkflowTab =
   | 'projects'
   | 'new-analysis'
   | 'overview'
+  | 'sources'
   | 'requirements'
   | 'evidence'
   | 'verification'
   | 'questions'
   | 'brief'
   | 'deliverables'
+  | 'decisions'
   | 'readiness'
   | 'scope-changes'
+  | 'dependency-map'
+  | 'industry'
   | 'client-collaboration'
   | 'communication'
   | 'exports'
   | 'history'
+  | 'integrations'
   | 'profile'
   | 'preferences'
   | 'account'
@@ -150,18 +183,23 @@ const VALID_WORKFLOW_TABS: ReadonlySet<string> = new Set<WorkflowTab>([
   'projects',
   'new-analysis',
   'overview',
+  'sources',
   'requirements',
   'evidence',
   'verification',
   'questions',
   'brief',
   'deliverables',
+  'decisions',
   'readiness',
   'scope-changes',
+  'dependency-map',
+  'industry',
   'client-collaboration',
   'communication',
   'exports',
   'history',
+  'integrations',
   'profile',
   'preferences',
   'account',
@@ -169,6 +207,23 @@ const VALID_WORKFLOW_TABS: ReadonlySet<string> = new Set<WorkflowTab>([
 
 function isValidWorkflowTab(t: string | null): t is WorkflowTab {
   return Boolean(t && VALID_WORKFLOW_TABS.has(t))
+}
+
+function getProjectSaveSignature(project: Project): string {
+  return JSON.stringify([
+    project.name,
+    project.description,
+    project.readinessLabel,
+    project.originalRequest,
+    project.analysisResult,
+    project.originalBrief,
+    project.selectedQuestionIds,
+    project.deliverables,
+    project.clarificationLog,
+    project.sources,
+    project.decisions,
+    project.inReviewHistory,
+  ])
 }
 
 function projectToSavedReview(project: Project): SavedReview {
@@ -250,6 +305,10 @@ const TAB_META: Record<WorkflowTab, { title: string; subtitle: string }> = {
     title: 'Project overview',
     subtitle: 'What the client confirmed, what remains unresolved, and recommended next steps.',
   },
+  sources: {
+    title: 'Source Library',
+    subtitle: 'Manage PDF, DOCX, email and text sources, inspect extracted text and linked requirements.',
+  },
   requirements: {
     title: 'Requirement review',
     subtitle: 'Inspect every extracted requirement, supporting quotation, contradictions, and missing information.',
@@ -274,6 +333,10 @@ const TAB_META: Record<WorkflowTab, { title: string; subtitle: string }> = {
     title: 'Deliverables checklist',
     subtitle: 'Track confirmed deliverables separately from manually added tasks.',
   },
+  decisions: {
+    title: 'Decision Log',
+    subtitle: 'Track confirmed project decisions, revisions and their supporting evidence.',
+  },
   readiness: {
     title: 'Project readiness',
     subtitle: 'Transparent assessment of blockers, contradictions, and missing decisions.',
@@ -281,6 +344,18 @@ const TAB_META: Record<WorkflowTab, { title: string; subtitle: string }> = {
   'scope-changes': {
     title: 'Review changes to the agreed scope',
     subtitle: 'Compare your reviewed baseline brief against a subsequent client request.',
+  },
+  'dependency-map': {
+    title: 'Dependency Map',
+    subtitle: 'Explore links between requirements, clarifications and deliverables.',
+  },
+  industry: {
+    title: 'Industry Intelligence',
+    subtitle: 'Industry-specific coverage, missing decisions, questions, deliverables and best practices.',
+  },
+  integrations: {
+    title: 'Integrations',
+    subtitle: 'Copy project documentation to Gmail, Google Docs, Notion and Trello.',
   },
   'client-collaboration': {
     title: 'Client collaboration',
@@ -317,7 +392,7 @@ interface SidebarItem {
   label: string
   icon: typeof LayoutGrid
   count?: number
-  group: 'Workspace' | 'Project Intelligence' | 'Output'
+  group: 'Workspace' | 'Client Collaboration' | 'Project Intelligence' | 'Output & Integrations'
 }
 
 function preserveBriefEdits(current: Brief | null, original: Brief | null, next: Brief | null): Brief | null {
@@ -451,6 +526,13 @@ export function WorkspaceShell() {
   const [originalBrief, setOriginalBrief] = useState<Brief | null>(null)
   const [originalQuestions, setOriginalQuestions] = useState<ClarificationQuestion[]>([])
   const [deliverables, setDeliverables] = useState<DeliverableEntry[]>([])
+  const [sources, setSources] = useState<SourceRecord[]>([])
+  const [decisions, setDecisions] = useState<DecisionRecord[]>([])
+  const [newSources, setNewSources] = useState<SourceRecord[]>([])
+  const [reanalysisNeeded, setReanalysisNeeded] = useState(false)
+  const [reanalyzingSources, setReanalyzingSources] = useState(false)
+  const [scopeSummary, setScopeSummary] = useState<string | null>(null)
+  const sourceFilesRef = useRef<Record<string, File>>({})
   const [selectedQuestionIds, setSelectedQuestionIds] = useState<Record<string, boolean>>({})
   const [clarificationLog, setClarificationLog] = useState<ClarificationLogEntry[]>([])
   const [resolvedContradictions, setResolvedContradictions] = useState<Record<string, boolean>>({})
@@ -467,12 +549,14 @@ export function WorkspaceShell() {
           resolvedContradictions?: Record<string, boolean>
           answeredQuestionIds?: Record<string, boolean>
           clarificationLog?: ClarificationLogEntry[]
+          scopeSummary?: string | null
         }
         setResolvedContradictions(parsed.resolvedContradictions ?? {})
         setAnsweredQuestionIds(parsed.answeredQuestionIds ?? {})
         if (Array.isArray(parsed.clarificationLog)) {
           setClarificationLog(parsed.clarificationLog)
         }
+        setScopeSummary(typeof parsed.scopeSummary === 'string' ? parsed.scopeSummary : null)
       } else {
         setResolvedContradictions({})
         setAnsweredQuestionIds({})
@@ -490,9 +574,14 @@ export function WorkspaceShell() {
   const saveGenerationRef = useRef(0)
   const activeProjectIdRef = useRef<string | null>(null)
   const lastSavePayloadRef = useRef<Project | null>(null)
+  const lastFailedSaveRef = useRef<{ signature: string; message: string } | null>(null)
 
   useEffect(() => {
-    if (!projectMeta?.id || projectMeta.id === 'sample-demo' || session.isDemo) return
+    lastFailedSaveRef.current = null
+  }, [projectMeta?.id])
+
+  useEffect(() => {
+    if (!projectMeta?.id || projectMeta.id === 'sample-demo') return
     try {
       const url = new URL(window.location.href)
       if (url.searchParams.get('project') !== projectMeta.id) {
@@ -509,12 +598,20 @@ export function WorkspaceShell() {
     try {
       window.localStorage.setItem(
         uiStateKey,
-        JSON.stringify({ resolvedContradictions, answeredQuestionIds, clarificationLog }),
+        JSON.stringify({ resolvedContradictions, answeredQuestionIds, clarificationLog, scopeSummary }),
       )
     } catch {
       // ignore storage quota errors
     }
-  }, [uiStateKey, resolvedContradictions, answeredQuestionIds, clarificationLog])
+  }, [uiStateKey, resolvedContradictions, answeredQuestionIds, clarificationLog, scopeSummary])
+
+  // Persist source library and decision log for the active project (local mirror for demo/refresh).
+  useEffect(() => {
+    const projectId = projectMeta?.id
+    if (!projectId || projectId === 'sample-demo') return
+    saveLocalWorkspaceData(projectId, { sources, decisions, reanalysisNeeded })
+    updateProject(projectId, { sources, decisions })
+  }, [projectMeta?.id, sources, decisions, reanalysisNeeded])
   const [history, setHistory] = useState<SavedReview[]>([])
   const [versionEvents, setVersionEvents] = useState<ProjectActivityEvent[]>([])
   const [reviewId, setReviewId] = useState<string>(() => `rev-${Date.now()}`)
@@ -536,7 +633,16 @@ export function WorkspaceShell() {
       ownerId = session.user.id,
       isDemoSession = session.isDemo ?? false,
       existingProjectId?: string,
+      projectSources?: SourceRecord[],
+      projectDeliverables?: DeliverableEntry[],
+      projectDecisions?: DecisionRecord[],
     ) => {
+      data = normalizeAnalysis(data)
+      if (projectSources) setSources(projectSources)
+      else if (!existingProjectId) setSources([])
+      if (projectDecisions) setDecisions(projectDecisions)
+      else if (!existingProjectId) setDecisions([])
+      setReanalysisNeeded(false)
       const r = getReadiness(data)
       const existingProject = existingProjectId
         ? projectsRef.current.find((project) => project.id === existingProjectId)
@@ -555,7 +661,7 @@ export function WorkspaceShell() {
       setOriginalQuestions(data.questions.map((question) => ({ ...question })))
       setIndustryOverride(data.detection_method === 'manual' && data.primary_industry ? data.primary_industry : 'auto')
       setDraftText(data.original_text)
-      const initialDeliverables: DeliverableEntry[] = data.deliverables_checklist.map((label) => ({
+      const initialDeliverables: DeliverableEntry[] = projectDeliverables ?? data.deliverables_checklist.map((label) => ({
         label,
         checked: false,
         source: 'confirmed',
@@ -584,6 +690,8 @@ export function WorkspaceShell() {
           selectedQuestionIds: qMap,
           deliverables: initialDeliverables,
           clarificationLog: [],
+          ...(projectSources ? { sources: projectSources } : {}),
+          ...(projectDecisions ? { decisions: projectDecisions } : {}),
         })
         setReviewId(existingProjectId)
         if (updatedProject) {
@@ -608,6 +716,8 @@ export function WorkspaceShell() {
           originalBrief: data.brief,
           selectedQuestionIds: qMap,
           inReviewHistory: saveToHistory && !privateSession,
+          sources: projectSources ?? [],
+          decisions: projectDecisions ?? [],
         })
         setReviewId(proj.id)
         setProjects((current) => [proj, ...current.filter((project) => project.id !== proj.id)])
@@ -736,8 +846,85 @@ export function WorkspaceShell() {
     void (async () => {
       try {
         if (activeSession.isDemo) {
-          setHistory(loadHistory())
+          const localHistory = loadHistory()
+          setHistory(localHistory)
           setLegacyReviews([])
+          const sample = getDeterministicSample()
+          upsertSampleProject({
+            ownerId: activeSession.user.id,
+            analysis: sample,
+            readinessLabel: 'Clarification required',
+            deliverables: sample.deliverables_checklist.map((label) => ({ label, checked: false, source: 'confirmed' as const })),
+          })
+          // Rebuild demo projects from locally saved data so changes survive a refresh.
+          for (const review of localHistory) {
+            if (!review || review.id === 'sample-demo') continue
+            if (listProjects(activeSession.user.id, true).some((project) => project.id === review.id)) continue
+            const savedWorkspace = loadLocalWorkspaceData(review.id)
+            createProjectFromAnalysis({
+              id: review.id,
+              ownerId: activeSession.user.id,
+              analysis: review.analysis,
+              overrideName: review.title,
+              readinessLabel: getReadiness(review.analysis).label,
+              deliverables: review.customDeliverables ?? review.analysis.deliverables_checklist.map((label) => ({ label, checked: false, source: 'confirmed' as const })),
+              originalBrief: review.analysis.brief,
+              selectedQuestionIds: Object.fromEntries(review.analysis.questions.map((question) => [question.id, true])),
+              inReviewHistory: true,
+              sources: savedWorkspace.sources,
+              decisions: savedWorkspace.decisions,
+            })
+          }
+          setProjects(listProjects(activeSession.user.id, true))
+
+          const demoParams = new URLSearchParams(window.location.search)
+          const demoProjectId = demoParams.get('project')
+          const demoTabParam = demoParams.get('tab')
+          const demoProject = demoProjectId && demoProjectId !== 'sample-demo'
+            ? listProjects(activeSession.user.id, true).find((project) => project.id === demoProjectId)
+            : undefined
+          if (demoProject) {
+            const savedWorkspace = loadLocalWorkspaceData(demoProject.id)
+            setPrivateSession(false)
+            setAnalysis(demoProject.analysisResult)
+            setOriginalBrief(
+              demoProject.originalBrief ??
+              (demoProject.analysisResult.brief ? JSON.parse(JSON.stringify(demoProject.analysisResult.brief)) : null),
+            )
+            setOriginalQuestions((demoProject.analysisResult.questions ?? []).map((question) => ({ ...question })))
+            setIndustryOverride(
+              demoProject.analysisResult.detection_method === 'manual' && demoProject.analysisResult.primary_industry
+                ? demoProject.analysisResult.primary_industry
+                : 'auto',
+            )
+            setDeliverables(demoProject.deliverables)
+            setSources(savedWorkspace.sources.length > 0 ? savedWorkspace.sources : demoProject.sources ?? [])
+            setDecisions(savedWorkspace.decisions.length > 0 ? savedWorkspace.decisions : demoProject.decisions ?? [])
+            setReanalysisNeeded(Boolean(savedWorkspace.reanalysisNeeded))
+            setSelectedQuestionIds(
+              demoProject.selectedQuestionIds && Object.keys(demoProject.selectedQuestionIds).length > 0
+                ? demoProject.selectedQuestionIds
+                : Object.fromEntries((demoProject.analysisResult.questions ?? []).map((question) => [question.id, true])),
+            )
+            setClarificationLog(demoProject.clarificationLog ?? [])
+            setDraftText(demoProject.originalRequest)
+            setReviewId(demoProject.id)
+            setProjectMeta({
+              id: demoProject.id,
+              name: demoProject.name,
+              description: demoProject.description,
+              summary: demoProject.analysisResult.brief?.summary || '',
+              projectType: demoProject.projectType,
+              createdAt: demoProject.createdAt,
+              updatedAt: demoProject.updatedAt,
+              version: demoProject.analysisVersion,
+              method: demoProject.analysisResult.analysis_mode ?? 'deterministic',
+              readinessLabel: demoProject.readinessLabel,
+            })
+            setTab(isValidWorkflowTab(demoTabParam) ? demoTabParam : 'overview')
+            setLoading(false)
+            return
+          }
         } else {
           const remoteProjects = await loadCloudProjects(activeSession.user.id)
           replaceProjects(activeSession.user.id, remoteProjects)
@@ -778,6 +965,9 @@ export function WorkspaceShell() {
               }))
             )
             setDeliverables(requestedProject.deliverables)
+            setSources(requestedProject.sources ?? [])
+            setDecisions(requestedProject.decisions ?? [])
+            setReanalysisNeeded(false)
             setProjectMeta({
               id: requestedProject.id,
               name: requestedProject.name,
@@ -812,7 +1002,7 @@ export function WorkspaceShell() {
         }
       } catch (initError) {
         initializedSessionRef.current = null
-        setError(initError instanceof Error ? initError.message : 'Unable to load your BriefReady workspace.')
+        setError(describePersistenceError(initError, 'Unable to load your BriefReady workspace.'))
         setLoading(false)
       }
     })()
@@ -820,6 +1010,7 @@ export function WorkspaceShell() {
 
   useEffect(() => {
     if (!analysis || privateSession || reviewId === 'sample-demo' || !session.isDemo) return
+    updateProject(reviewId, { deliverables })
     const updated = saveReview({
       id: reviewId,
       title: analysis.brief?.title || 'Untitled request',
@@ -843,7 +1034,7 @@ export function WorkspaceShell() {
         if (active) setVersionEvents(rows.map((row, index) => projectVersionToEvent(row, rows[index + 1])))
       })
       .catch((versionError: unknown) => {
-        if (active) setError(versionError instanceof Error ? `Unable to load project versions: ${versionError.message}` : 'Unable to load project versions.')
+        if (active) setError(`Unable to load project versions: ${describePersistenceError(versionError, 'Unable to load project versions.')}`)
       })
     return () => {
       active = false
@@ -879,9 +1070,14 @@ export function WorkspaceShell() {
       selectedQuestionIds,
       deliverables,
       clarificationLog,
+      sources,
+      decisions,
       inReviewHistory: existing?.inReviewHistory ?? true,
       legacyId: existing?.legacyId ?? null,
     }
+    const saveSignature = getProjectSaveSignature(project)
+    // A failed save is not repeated until the project data changes.
+    if (lastFailedSaveRef.current?.signature === saveSignature) return
     setSaveStatus((current) => (current === 'saving' ? current : 'unsaved'))
     lastSavePayloadRef.current = project
     const saveTimer = window.setTimeout(() => {
@@ -911,12 +1107,14 @@ export function WorkspaceShell() {
             }
             return [review, ...current.filter((item) => item.id !== savedProject.id)].slice(0, 100)
           })
+          lastFailedSaveRef.current = null
           setError(null)
           setSaveStatus('saved')
         })
         .catch((saveError: unknown) => {
           if (saveGenerationRef.current !== generation) return
-          const msg = saveError instanceof Error ? saveError.message : 'Project save failed.'
+          const msg = describePersistenceError(saveError)
+          lastFailedSaveRef.current = { signature: saveSignature, message: msg }
           setError(`Project save failed: ${msg}`)
           setLastSaveError(msg)
           setSaveStatus('error')
@@ -926,30 +1124,162 @@ export function WorkspaceShell() {
   }, [
     analysis,
     clarificationLog,
+    decisions,
     deliverables,
     originalBrief,
     projectMeta,
     selectedQuestionIds,
     privateSession,
     session,
+    sources,
   ])
+
+  const runAnalysisForSources = useCallback(
+    async (
+      analysisSources: AnalysisSource[],
+      targetMode: AnalysisMode,
+      override?: IndustryId,
+    ): Promise<AnalyzeResponse> => {
+      if (targetMode === 'deterministic') {
+        const parts: SourcePart[] = []
+        let budget = 24
+        for (const source of analysisSources) {
+          for (const chunk of chunkSourceText(source.text)) {
+            if (budget <= 0) break
+            budget -= 1
+            const result = analyzeDeterministic(chunk, undefined, override)
+            parts.push({
+              sourceId: source.id,
+              sourceName: source.name,
+              sourceType: source.type,
+              sourceText: source.text,
+              result,
+            })
+          }
+        }
+        if (parts.length === 0) throw new Error('Add at least one readable source before analysis.')
+        return mergeSourceAnalyses(analysisSources, parts)
+      }
+      return analyzeSourcesSmart(
+        analysisSources.map((source) => ({ id: source.id, name: source.name, type: source.type, text: source.text })),
+        override,
+      )
+    },
+    [],
+  )
+
+  const linkSourceRequirements = useCallback((result: AnalyzeResponse, list: SourceRecord[]): SourceRecord[] => {
+    return list.map((source) => ({
+      ...source,
+      linkedRequirementIds: result.items
+        .filter((item) => (item.source_refs ?? []).some((ref) => ref.source_id === source.id))
+        .map((item) => item.id),
+    }))
+  }, [])
+
+  const extractIntoList = useCallback(
+    async (files: File[], list: SourceRecord[], setList: (next: SourceRecord[]) => void, keepForRetry: boolean) => {
+      for (const file of files) {
+        const placeholderId = makeSourceId()
+        const lower = file.name.toLowerCase()
+        const type: SourceRecord['type'] = lower.endsWith('.pdf') ? 'pdf' : lower.endsWith('.docx') ? 'docx' : lower.endsWith('.eml') ? 'email' : 'text'
+        const placeholder: SourceRecord = {
+          id: placeholderId,
+          name: file.name,
+          type,
+          content: '',
+          createdAt: new Date().toISOString(),
+          status: 'processing',
+          sizeBytes: file.size,
+          linkedRequirementIds: [],
+        }
+        setList([...list, placeholder])
+        list = [...list, placeholder]
+        const extracted = await extractSourceFile(file)
+        const finalRecord: SourceRecord = { ...extracted, id: placeholderId }
+        list = list.map((source) => (source.id === placeholderId ? finalRecord : source))
+        setList(list)
+        if (finalRecord.status === 'error' && keepForRetry) sourceFilesRef.current[placeholderId] = file
+      }
+    },
+    [],
+  )
+
+  const addNewAnalysisFiles = async (files: File[]) => {
+    await extractIntoList(files, newSources, setNewSources, true)
+  }
+
+  const addNewAnalysisText = (name: string, content: string, type: 'text' | 'email') => {
+    const record: SourceRecord = {
+      id: makeSourceId(),
+      name,
+      type,
+      content,
+      createdAt: new Date().toISOString(),
+      status: 'ready',
+      sizeBytes: content.length,
+      linkedRequirementIds: [],
+    }
+    setNewSources((prev) => [...prev, record])
+  }
+
+  const removeNewAnalysisSource = (id: string) => {
+    delete sourceFilesRef.current[id]
+    setNewSources((prev) => prev.filter((source) => source.id !== id))
+  }
+
+  const retryNewAnalysisSource = async (id: string) => {
+    const file = sourceFilesRef.current[id]
+    if (!file) return
+    setNewSources((prev) => prev.map((source) => (source.id === id ? { ...source, status: 'processing', error: undefined } : source)))
+    const extracted = await extractSourceFile(file)
+    setNewSources((prev) => prev.map((source) => (source.id === id ? { ...extracted, id } : source)))
+  }
 
   const handleAnalyze = async (e: React.FormEvent) => {
     e.preventDefault()
     const trimmed = draftText.trim()
-    if (!trimmed) {
-      setError('Paste a client project request first.')
+    const usableSources = newSources.filter((source) => source.status === 'ready' && source.content.trim())
+    if (!trimmed && usableSources.length === 0) {
+      setError('Paste a client project request or add a source first.')
       return
     }
     setAnalyzing(true)
     setError(null)
     try {
+      const override = industryOverride === 'auto' ? undefined : industryOverride
       let result: AnalyzeResponse
-      if (mode === 'deterministic') {
-        result = analyzeDeterministic(trimmed, undefined, industryOverride === 'auto' ? undefined : industryOverride)
+      let nextSources: SourceRecord[] | undefined
+      if (usableSources.length === 0) {
+        if (mode === 'deterministic') {
+          result = analyzeDeterministic(trimmed, undefined, override)
+        } else {
+          // Server pipeline: Gemini proposes, the Evidence Gate verifies (server/analysis.ts).
+          result = await analyzeSmart(trimmed, override)
+        }
       } else {
-        // Server pipeline: Gemini proposes, the Evidence Gate verifies (server/analysis.ts).
-        result = await analyzeSmart(trimmed, industryOverride === 'auto' ? undefined : industryOverride)
+        const analysisSources: AnalysisSource[] = []
+        const sourceRecords: SourceRecord[] = []
+        if (trimmed) {
+          const textId = makeSourceId()
+          analysisSources.push({ id: textId, name: 'Pasted client request', type: 'text', text: trimmed })
+          sourceRecords.push({
+            id: textId,
+            name: 'Pasted client request',
+            type: 'text',
+            content: trimmed,
+            createdAt: new Date().toISOString(),
+            status: 'ready',
+            sizeBytes: trimmed.length,
+            linkedRequirementIds: [],
+          })
+        }
+        for (const source of usableSources) {
+          analysisSources.push({ id: source.id, name: source.name, type: source.type, text: source.content })
+          sourceRecords.push(source)
+        }
+        result = await runAnalysisForSources(analysisSources, mode, override)
+        nextSources = linkSourceRequirements(result, sourceRecords)
       }
       if (projectName.trim() && result.brief) {
         result = { ...result, brief: { ...result.brief, title: projectName.trim() } }
@@ -963,9 +1293,16 @@ export function WorkspaceShell() {
         session.user.id,
         session.isDemo,
         existingProjectId,
+        nextSources,
       )
+      if (usableSources.length > 0) setNewSources([])
       setSourceOpen(false)
       setTab('overview')
+      if (typeof window !== 'undefined') {
+        const url = new URL(window.location.href)
+        url.searchParams.set('tab', 'overview')
+        window.history.replaceState({ tab: 'overview' }, '', url.toString())
+      }
     } catch (err) {
       const msg =
         err instanceof ApiError
@@ -979,10 +1316,180 @@ export function WorkspaceShell() {
     }
   }
 
+  const addActiveSourceRecords = async (files: File[]) => {
+    await extractIntoList(files, sources, setSources, true)
+    setReanalysisNeeded(true)
+  }
+
+  const addActiveTextSource = (name: string, content: string, type: 'text' | 'email') => {
+    let finalName = name
+    let finalContent = content
+    if (type === 'email' && /^(subject|from):/im.test(content)) {
+      const parsed = parseEml(content, name)
+      finalName = parsed.name || name
+      finalContent = parsed.content
+    }
+    const record: SourceRecord = {
+      id: makeSourceId(),
+      name: finalName,
+      type,
+      content: finalContent,
+      createdAt: new Date().toISOString(),
+      status: 'ready',
+      sizeBytes: finalContent.length,
+      linkedRequirementIds: [],
+    }
+    setSources((prev) => [...prev, record])
+    setReanalysisNeeded(true)
+  }
+
+  const renameSource = (id: string, name: string) => {
+    setSources((prev) => prev.map((source) => (source.id === id ? { ...source, name } : source)))
+  }
+
+  const removeSource = (id: string) => {
+    if (!window.confirm('Remove this source? Requirements that depend only on it will become Unclear until you reanalyse.')) return
+    delete sourceFilesRef.current[id]
+    setSources((prev) => prev.filter((source) => source.id !== id))
+    setAnalysis((prev) => (prev ? normalizeAnalysis(invalidateSourceEvidence(prev, id)) : prev))
+    setReanalysisNeeded(true)
+    if (projectMeta?.id) {
+      recordActivity({
+        id: `act-${Date.now()}`,
+        projectId: projectMeta.id,
+        type: 'metadata',
+        title: 'Source removed',
+        description: 'Removed a source and invalidated evidence that depended only on it.',
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      })
+    }
+  }
+
+  const reanalyseSources = async (industryForRun?: IndustryId | 'auto') => {
+    const ready = sources.filter((source) => source.status === 'ready' && source.content.trim())
+    if (ready.length === 0) {
+      if (analysis) setDraftText(analysis.original_text)
+      return
+    }
+    setReanalyzingSources(true)
+    setReanalysisError(null)
+    try {
+      const targetMode: AnalysisMode = analysis?.analysis_mode ?? mode
+      const override = industryForRun && industryForRun !== 'auto' ? industryForRun : undefined
+      const analysisSources: AnalysisSource[] = ready.map((source) => ({
+        id: source.id,
+        name: source.name,
+        type: source.type,
+        text: source.content,
+      }))
+      const result = await runAnalysisForSources(analysisSources, targetMode, override)
+      const nextSources = linkSourceRequirements(result, ready)
+      const confirmedDeliverables: DeliverableEntry[] = result.deliverables_checklist.map((label) => {
+        const existing = deliverables.find((item) => item.label === label)
+        return existing
+          ? { ...existing, source: 'confirmed' as const }
+          : { label, checked: false, source: 'confirmed' as const }
+      })
+      const nextDeliverables: DeliverableEntry[] = confirmedDeliverables.concat(
+        deliverables.filter((item) => item.source === 'custom' && !result.deliverables_checklist.includes(item.label)),
+      )
+      applyResult(
+        result,
+        true,
+        projectName,
+        false,
+        session.user.id,
+        session.isDemo,
+        projectMeta?.id,
+        nextSources,
+        nextDeliverables,
+      )
+      setSources(nextSources)
+      if (projectMeta?.id) {
+        recordActivity({
+          id: `act-${Date.now()}`,
+          projectId: projectMeta.id,
+          type: 'analysis',
+          title: 'Multi-source reanalysis',
+          description: `Reanalysed ${nextSources.length} source${nextSources.length === 1 ? '' : 's'}.`,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        })
+      }
+    } catch (err) {
+      setReanalysisError(err instanceof ApiError ? err.detail : err instanceof Error ? err.message : 'Source reanalysis failed.')
+    } finally {
+      setReanalyzingSources(false)
+      setAnalyzing(false)
+    }
+  }
+
+  const recordDecision = useCallback((input: DecisionInput) => {
+    setDecisions((prev) => upsertDecision(prev, input))
+  }, [])
+
+  const saveDecisionFromForm = (values: DecisionFormValues, existingId?: string) => {
+    if (existingId) {
+      const now = new Date().toISOString()
+      setDecisions((prev) =>
+        prev.map((decision) => {
+          if (decision.id !== existingId) return decision
+          const changed =
+            decision.currentValue !== values.currentValue ||
+            decision.approvalStatus !== values.approvalStatus ||
+            decision.description !== values.description ||
+            decision.title !== values.title
+          if (!changed && values.requirementIds.join(',') === decision.requirementIds.join(',')) return decision
+          return {
+            ...decision,
+            title: values.title,
+            description: values.description,
+            previousValue: decision.currentValue || values.previousValue,
+            currentValue: values.currentValue,
+            requirementIds: values.requirementIds,
+            approvalStatus: values.approvalStatus,
+            updatedAt: now,
+            history: [
+              ...decision.history,
+              {
+                id: `rev-${Date.now().toString(36)}`,
+                timestamp: now,
+                author: session.user.name,
+                previousValue: decision.currentValue,
+                currentValue: values.currentValue,
+                approvalStatus: values.approvalStatus,
+                note: 'Edited in Decision Log.',
+              },
+            ],
+          }
+        }),
+      )
+      return
+    }
+    recordDecision({
+      title: values.title,
+      description: values.description,
+      previousValue: values.previousValue,
+      currentValue: values.currentValue,
+      requirementIds: values.requirementIds,
+      author: session.user.name,
+      authorRole: 'freelancer',
+      approvalStatus: values.approvalStatus === 'client_confirmed' && !analysis?.items.some((i) => values.requirementIds.includes(i.id) && i.status === 'Confirmed')
+        ? 'pending_approval'
+        : values.approvalStatus,
+      origin: 'manual',
+      note: 'Added manually in Decision Log.',
+    })
+  }
+
   const handleIndustryReanalysis = async (nextIndustry: IndustryId | 'auto') => {
     if (!analysis || !window.confirm(
       'Reanalysis will refresh generated findings. Edited brief fields, edited matching questions, custom questions, and matching checklist progress will be preserved where possible. Continue?',
     )) return
+    if (sources.some((source) => source.status === 'ready' && source.content.trim())) {
+      setAnalyzing(true)
+      await reanalyseSources(nextIndustry)
+      return
+    }
 
     setAnalyzing(true)
     setReanalysisError(null)
@@ -1075,6 +1582,8 @@ export function WorkspaceShell() {
   const persistProjectChange = useCallback(
     (project: Project | undefined) => {
       if (!project || project.id === 'sample-demo' || session.isDemo) return
+      const saveSignature = getProjectSaveSignature(project)
+      if (lastFailedSaveRef.current?.signature === saveSignature) return
       projectsRef.current = listProjects(session.user.id, true)
       setProjects(projectsRef.current)
       lastSavePayloadRef.current = project
@@ -1091,11 +1600,13 @@ export function WorkspaceShell() {
           ])
           projectsRef.current = listProjects(session.user.id, true)
           setProjects(projectsRef.current)
+          lastFailedSaveRef.current = null
           setSaveStatus('saved')
         })
         .catch((saveError: unknown) => {
           if (saveGenerationRef.current !== generation) return
-          const msg = saveError instanceof Error ? saveError.message : 'Project save failed.'
+          const msg = describePersistenceError(saveError)
+          lastFailedSaveRef.current = { signature: saveSignature, message: msg }
           setError(`Project save failed: ${msg}`)
           setLastSaveError(msg)
           setSaveStatus('error')
@@ -1156,7 +1667,7 @@ export function WorkspaceShell() {
         projectsRef.current = listProjects(session.user.id, true)
         setProjects(projectsRef.current)
       }
-      setError(importError instanceof Error ? `Local import stopped safely: ${importError.message}` : 'Local import stopped safely.')
+      setError(`Local import stopped safely: ${describePersistenceError(importError, 'Unable to save the imported review.')}`)
     } finally {
       setImportingLocalData(false)
     }
@@ -1179,7 +1690,7 @@ export function WorkspaceShell() {
       setProjects(projectsRef.current)
       setHistory((current) => current.filter((item) => item.id !== saved.id))
     } catch (historyError) {
-      setError(historyError instanceof Error ? `Unable to update review history: ${historyError.message}` : 'Unable to update review history.')
+      setError(`Unable to update review history: ${describePersistenceError(historyError, 'Unable to update review history.')}`)
     }
   }
 
@@ -1205,7 +1716,7 @@ export function WorkspaceShell() {
       setProjects(projectsRef.current)
       setHistory([])
     } catch (historyError) {
-      setError(historyError instanceof Error ? `Unable to clear review history: ${historyError.message}` : 'Unable to clear review history.')
+      setError(`Unable to clear review history: ${describePersistenceError(historyError, 'Unable to clear review history.')}`)
     }
   }
 
@@ -1263,22 +1774,24 @@ export function WorkspaceShell() {
   const sidebarItems: SidebarItem[] = [
     { id: 'projects', label: 'My Projects', icon: FolderKanban, count: projects.filter((p) => !p.archivedAt).length || undefined, group: 'Workspace' },
     { id: 'overview', label: 'Overview', icon: LayoutGrid, group: 'Workspace' },
+    { id: 'sources', label: 'Source Library', icon: FileStack, count: sources.length || undefined, group: 'Workspace' },
     { id: 'requirements', label: 'Requirement Review', icon: ClipboardCheck, count: unresolvedCount || undefined, group: 'Workspace' },
     { id: 'evidence', label: 'Evidence & Verify', icon: Columns2, group: 'Workspace' },
     { id: 'brief', label: 'Project Brief', icon: FileText, group: 'Workspace' },
     { id: 'deliverables', label: 'Deliverables Checklist', icon: ListChecks, count: deliverables.length || undefined, group: 'Workspace' },
+    { id: 'questions', label: 'Clarification Questions', icon: MessageSquareText, count: analysis?.questions.length || undefined, group: 'Client Collaboration' },
+    { id: 'client-collaboration', label: 'Client Collaboration', icon: CircleHelp, count: clientPendingCount || undefined, group: 'Client Collaboration' },
+    { id: 'decisions', label: 'Decision Log', icon: Gavel, count: decisions.filter((d) => d.approvalStatus === 'pending_approval' || d.approvalStatus === 'proposed').length || undefined, group: 'Client Collaboration' },
     { id: 'readiness', label: 'Project Readiness', icon: ShieldAlert, group: 'Project Intelligence' },
     { id: 'scope-changes', label: 'Scope Changes', icon: GitCompareArrows, group: 'Project Intelligence' },
-    { id: 'communication', label: 'Client Communication', icon: Mail, group: 'Output' },
-    { id: 'exports', label: 'Reports & Exports', icon: Download, group: 'Output' },
-    { id: 'history', label: 'Activity & History', icon: History, group: 'Output' },
+    { id: 'dependency-map', label: 'Dependency Map', icon: Network, group: 'Project Intelligence' },
+    { id: 'industry', label: 'Industry Intelligence', icon: Building2, group: 'Project Intelligence' },
+    { id: 'communication', label: 'Client Communication', icon: Mail, group: 'Output & Integrations' },
+    { id: 'exports', label: 'Reports & Exports', icon: Download, group: 'Output & Integrations' },
+    { id: 'history', label: 'Activity & History', icon: History, group: 'Output & Integrations' },
+    { id: 'integrations', label: 'Integrations', icon: Plug, group: 'Output & Integrations' },
   ]
 
-  useEffect(() => {
-    if (tab === 'questions' || tab === 'client-collaboration') {
-      setCollabExpanded(true)
-    }
-  }, [tab])
 
   const refreshCollaborationSummary = useCallback(async () => {
     if (session.isDemo || !projectMeta?.id) {
@@ -1356,7 +1869,7 @@ export function WorkspaceShell() {
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href)
       url.searchParams.set('tab', next)
-      if (projectMeta?.id && !session.isDemo) {
+      if (projectMeta?.id) {
         url.searchParams.set('project', projectMeta.id)
       }
       window.history.pushState({ tab: next }, '', url.toString())
@@ -1420,7 +1933,7 @@ export function WorkspaceShell() {
       )}
 
       <nav aria-label="Workspace navigation" className={cn('flex-1 space-y-5 overflow-y-auto py-2', collapsed ? 'px-2' : 'px-3')}>
-        {(['Workspace', 'Project Intelligence', 'Output'] as const).map((group) => (
+        {(['Workspace', 'Client Collaboration', 'Project Intelligence', 'Output & Integrations'] as const).map((group) => (
           <div key={group} className="space-y-1">
             {!collapsed && (
               <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-white/45">
@@ -1459,91 +1972,6 @@ export function WorkspaceShell() {
                   )
                 })}
             </ul>
-            {group === 'Workspace' && (
-              <div className="mt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (collapsed) {
-                      selectTab('questions')
-                    } else {
-                      setCollabExpanded((e) => !e)
-                    }
-                  }}
-                  title={collapsed ? 'Clarifications & Collaboration' : undefined}
-                  className={cn(
-                    'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] transition-colors',
-                    collapsed && 'justify-center px-0',
-                    tab === 'questions' || tab === 'client-collaboration'
-                      ? 'bg-white/12 font-medium text-white'
-                      : 'text-white/75 hover:bg-white/8 hover:text-white',
-                  )}
-                >
-                  <MessageSquareText className="size-4 shrink-0" aria-hidden="true" />
-                  {!collapsed && (
-                    <>
-                      <span className="truncate">Clarifications &amp; Collab</span>
-                      {!collabExpanded && clientPendingCount > 0 && (
-                        <span className="ml-auto rounded-full bg-[#1D4ED8] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white">
-                          {clientPendingCount}
-                        </span>
-                      )}
-                      <ChevronDown
-                        className={cn(
-                          'size-3.5 shrink-0 text-white/55 transition-transform',
-                          (!collabExpanded && clientPendingCount > 0) ? 'ml-1' : 'ml-auto',
-                          !collabExpanded && '-rotate-90',
-                        )}
-                        aria-hidden="true"
-                      />
-                    </>
-                  )}
-                </button>
-
-                {collabExpanded && !collapsed && (
-                  <ul className="mt-1 space-y-0.5 border-l border-white/15 pl-3 ml-3">
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => selectTab('questions')}
-                        className={cn(
-                          'flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-[12px] transition-colors',
-                          tab === 'questions'
-                            ? 'bg-white/15 font-medium text-white'
-                            : 'text-white/70 hover:bg-white/8 hover:text-white',
-                        )}
-                      >
-                        <span className="truncate">Clarification Questions</span>
-                        {(analysis?.questions.length ?? 0) > 0 && (
-                          <span className="ml-auto font-mono text-[11px] tabular-nums text-white/55">
-                            {analysis?.questions.length}
-                          </span>
-                        )}
-                      </button>
-                    </li>
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => selectTab('client-collaboration')}
-                        className={cn(
-                          'flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-[12px] transition-colors',
-                          tab === 'client-collaboration'
-                            ? 'bg-white/15 font-medium text-white'
-                            : 'text-white/70 hover:bg-white/8 hover:text-white',
-                        )}
-                      >
-                        <span className="truncate">Client Collaboration</span>
-                        {clientPendingCount > 0 && (
-                          <span className="ml-auto rounded-full bg-[#1D4ED8] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white">
-                            {clientPendingCount}
-                          </span>
-                        )}
-                      </button>
-                    </li>
-                  </ul>
-                )}
-              </div>
-            )}
           </div>
         ))}
       </nav>
@@ -1686,6 +2114,14 @@ export function WorkspaceShell() {
           : 'auto',
       )
       setDeliverables(p.deliverables)
+      {
+        const localWorkspace = p.sources?.length || p.decisions?.length
+          ? { sources: p.sources ?? [], decisions: p.decisions ?? [] }
+          : loadLocalWorkspaceData(p.id)
+        setSources(localWorkspace.sources)
+        setDecisions(localWorkspace.decisions)
+        setReanalysisNeeded(false)
+      }
       setSelectedQuestionIds(
         p.selectedQuestionIds &&
         Object.keys(p.selectedQuestionIds).length > 0
@@ -1842,7 +2278,7 @@ export function WorkspaceShell() {
 
       {/* Main Content + Header */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className={cn('sticky top-0 z-20 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-1 md:px-6 dark:bg-card', ['overview', 'requirements', 'evidence', 'deliverables', 'brief', 'questions', 'client-collaboration'].includes(tab) ? 'bg-[#EAF2FF]' : 'bg-card')}>
+        <header className={cn('sticky top-0 z-20 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-1 md:px-6 dark:bg-card', ['overview', 'requirements', 'evidence', 'deliverables', 'brief', 'questions', 'client-collaboration', 'sources', 'decisions', 'dependency-map', 'industry', 'integrations'].includes(tab) ? 'bg-[#EAF2FF]' : 'bg-card')}>
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -1857,7 +2293,7 @@ export function WorkspaceShell() {
                 <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                   <span>Projects</span><span aria-hidden="true">›</span><span className="max-w-[240px] truncate text-foreground">{projectMeta?.name || 'BriefReady'}</span>
                 </p>
-              ) : !(tab === 'readiness' || tab === 'scope-changes' || tab === 'communication' || tab === 'exports' || tab === 'history' || tab === 'requirements' || tab === 'evidence' || tab === 'deliverables' || tab === 'brief' || tab === 'questions' || tab === 'client-collaboration') ? (
+              ) : !(tab === 'readiness' || tab === 'scope-changes' || tab === 'communication' || tab === 'exports' || tab === 'history' || tab === 'requirements' || tab === 'evidence' || tab === 'deliverables' || tab === 'brief' || tab === 'questions' || tab === 'client-collaboration' || tab === 'sources' || tab === 'decisions' || tab === 'dependency-map' || tab === 'industry' || tab === 'integrations') ? (
                 <>
                   <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <span className="max-w-[200px] truncate sm:max-w-xs">{projectMeta?.name || 'BriefReady'}</span>
@@ -1899,7 +2335,7 @@ export function WorkspaceShell() {
                 {saveStatus === 'saving' ? 'Saving...' : saveStatus === 'unsaved' ? 'Unsaved' : saveStatus === 'error' ? 'Save failed' : 'Saved'}
               </span>
             )}
-            {analysis && tab !== 'overview' && tab !== 'requirements' && tab !== 'evidence' && tab !== 'deliverables' && tab !== 'brief' && tab !== 'questions' && tab !== 'client-collaboration' && (
+            {analysis && tab !== 'overview' && tab !== 'requirements' && tab !== 'evidence' && tab !== 'deliverables' && tab !== 'brief' && tab !== 'questions' && tab !== 'client-collaboration' && tab !== 'sources' && tab !== 'decisions' && tab !== 'dependency-map' && tab !== 'industry' && tab !== 'integrations' && (
               <button
                 type="button"
                 onClick={() => setShareModalOpen(true)}
@@ -1965,7 +2401,7 @@ export function WorkspaceShell() {
             ? sourceOpen
               ? 'gap-3 bg-[#EAF2FF] dark:bg-background lg:grid lg:grid-cols-[minmax(0,1.62fr)_minmax(320px,1fr)] lg:items-start'
               : 'gap-3 bg-[#EAF2FF] dark:bg-background lg:grid lg:grid-cols-1 lg:items-start'
-            : ['overview', 'evidence', 'deliverables', 'brief', 'questions', 'client-collaboration'].includes(tab)
+            : ['overview', 'evidence', 'deliverables', 'brief', 'questions', 'client-collaboration', 'sources', 'decisions', 'dependency-map', 'industry', 'integrations'].includes(tab)
               ? 'bg-[#EAF2FF] dark:bg-background lg:flex-row lg:items-start lg:gap-5'
               : 'lg:flex-row lg:items-start lg:gap-5',
         )}>
@@ -2004,7 +2440,7 @@ export function WorkspaceShell() {
           )}
           {/* Centre Region — Main Workspace */}
           <main className={cn('flex min-w-0 flex-1 flex-col', tab === 'requirements' ? 'gap-3' : 'gap-5')}>
-            {tab !== 'requirements' && tab !== 'evidence' && tab !== 'deliverables' && tab !== 'brief' && tab !== 'questions' && tab !== 'client-collaboration' && (session.isDemo || !isSupabaseConfigured()) && (
+            {tab !== 'requirements' && tab !== 'evidence' && tab !== 'deliverables' && tab !== 'brief' && tab !== 'questions' && tab !== 'client-collaboration' && tab !== 'sources' && tab !== 'decisions' && tab !== 'dependency-map' && tab !== 'industry' && tab !== 'integrations' && (session.isDemo || !isSupabaseConfigured()) && (
               <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs font-medium text-amber-800 dark:text-amber-200">
                 Local Demo Mode — Your changes are saved on this device only and will not sync across devices.
               </div>
@@ -2023,7 +2459,7 @@ export function WorkspaceShell() {
               </div>
             ) : (
               <>
-                {!(tab === 'overview' || tab === 'new-analysis' || tab === 'readiness' || tab === 'scope-changes' || tab === 'communication' || tab === 'exports' || tab === 'history' || tab === 'requirements' || tab === 'evidence' || tab === 'deliverables' || tab === 'brief' || tab === 'questions' || tab === 'client-collaboration') && (
+                {!(tab === 'overview' || tab === 'new-analysis' || tab === 'readiness' || tab === 'scope-changes' || tab === 'communication' || tab === 'exports' || tab === 'history' || tab === 'requirements' || tab === 'evidence' || tab === 'deliverables' || tab === 'brief' || tab === 'questions' || tab === 'client-collaboration' || tab === 'sources' || tab === 'decisions' || tab === 'dependency-map' || tab === 'industry' || tab === 'integrations') && (
                   <div className="border-b border-border pb-3">
                     <h2 className="text-[22px] font-semibold tracking-tight text-foreground">{TAB_META[tab].title}</h2>
                     <p className="mt-0.5 text-sm text-muted-foreground">{TAB_META[tab].subtitle}</p>
@@ -2103,7 +2539,79 @@ export function WorkspaceShell() {
                       setDraftText(sample.original_text)
                     }}
                     onSubmit={handleAnalyze}
+                    sources={newSources}
+                    onAddFiles={(files) => void addNewAnalysisFiles(files)}
+                    onAddTextSource={addNewAnalysisText}
+                    onRemoveSource={removeNewAnalysisSource}
+                    onRetrySource={(id) => void retryNewAnalysisSource(id)}
                   />
+                )}
+
+                {tab === 'sources' && (
+                  <div className="flex min-w-0 flex-col gap-3">
+                    <SourceLibrary
+                      sources={sources}
+                      analysis={analysis}
+                      reanalysisNeeded={reanalysisNeeded}
+                      reanalyzing={reanalyzingSources || analyzing}
+                      onAddFiles={(files) => void addActiveSourceRecords(files)}
+                      onAddText={addActiveTextSource}
+                      onRename={renameSource}
+                      onRemove={removeSource}
+                      onReanalyze={() => { setAnalyzing(true); void reanalyseSources() }}
+                      onSelectRequirement={(id) => { selectRequirement(id); selectTab('requirements') }}
+                    />
+                  </div>
+                )}
+
+                {tab === 'decisions' && (
+                  <div className="flex min-w-0 flex-col gap-3">
+                    <DecisionLog
+                      decisions={decisions}
+                      analysis={analysis}
+                      author={session.user.name}
+                      onSave={saveDecisionFromForm}
+                      onSelectRequirement={(id) => { selectRequirement(id); selectTab('requirements') }}
+                    />
+                  </div>
+                )}
+
+                {tab === 'dependency-map' && (
+                  <div className="flex min-w-0 flex-col gap-3">
+                    <DependencyMap
+                      analysis={analysis}
+                      deliverables={deliverables}
+                      resolvedContradictions={resolvedContradictions}
+                      onSelectRequirement={(id) => { selectRequirement(id); selectTab('requirements') }}
+                      onNavigate={(next) => selectTab(next as WorkflowTab)}
+                    />
+                  </div>
+                )}
+
+                {tab === 'industry' && (
+                  <div className="flex min-w-0 flex-col gap-3">
+                    <IndustryIntelligenceView
+                      analysis={analysis}
+                      industryOptions={industryOptions}
+                      selectedIndustry={industryOverride}
+                      onIndustryReanalysis={(next) => { void handleIndustryReanalysis(next) }}
+                      reanalyzing={reanalyzingSources || analyzing}
+                      reanalysisError={reanalysisError}
+                    />
+                  </div>
+                )}
+
+                {tab === 'integrations' && projectMeta && (
+                  <div className="flex min-w-0 flex-col gap-3">
+                    <IntegrationsPage
+                      analysis={analysis}
+                      projectName={projectMeta.name}
+                      freelancerName={session.user.name}
+                      deliverables={deliverables}
+                      selectedQuestions={selectedQuestions}
+                      decisions={decisions}
+                    />
+                  </div>
                 )}
 
                 {tab === 'overview' && projectMeta && (
@@ -2146,7 +2654,15 @@ export function WorkspaceShell() {
                       resolved={resolvedContradictions}
                       onSelect={selectRequirement}
                       onSelectContradiction={selectContradiction}
-                      onToggleResolved={(id) => setResolvedContradictions((prev) => ({ ...prev, [id]: !prev[id] }))}
+                      onToggleResolved={(id) => {
+                        const contradiction = analysis.contradictions.find((c) => c.id === id)
+                        const nextResolved = !resolvedContradictions[id]
+                        setResolvedContradictions((prev) => ({ ...prev, [id]: nextResolved }))
+                        if (contradiction) {
+                          recordDecision(decisionFromContradiction(contradiction, session.user.name, nextResolved))
+                        }
+                      }}
+                      sources={sources}
                     />
                   </div>
                 )}
@@ -2158,6 +2674,7 @@ export function WorkspaceShell() {
                     projectName={projectMeta?.name || analysis.brief?.title || 'Current project'}
                     sourceOpen={evidenceSourceOpen}
                     onShare={() => setShareModalOpen(true)}
+                    sources={sources}
                   />
                 )}
 
@@ -2203,6 +2720,15 @@ export function WorkspaceShell() {
                         return [entry, ...filtered]
                       })
                       setAnsweredQuestionIds((prev) => ({ ...prev, [questionId]: true }))
+                      recordDecision(decisionFromClarification({
+                        question: entry.question,
+                        reply: entry.clientReply,
+                        previousStatus: entry.previousStatus,
+                        requirementId: questionId,
+                        author: 'Client',
+                        clientConfirmed: true,
+                        sourceRefs: decisionSourceRefsFromAnalysis(analysis, questionId),
+                      }))
                     }}
                     clientResponses={collabResponses}
                     publishedBriefs={collabBriefs}
@@ -2233,6 +2759,7 @@ export function WorkspaceShell() {
                     onChange={setDeliverables}
                     projectName={projectMeta?.name || analysis.brief?.title || 'Current project'}
                     onShare={() => setShareModalOpen(true)}
+                    analysis={analysis}
                   />
                 )}
 
@@ -2261,6 +2788,20 @@ export function WorkspaceShell() {
                       selectTab('questions')
                     }}
                     onPendingCountChange={setClientPendingCount}
+                    onClientDecision={(payload) => {
+                      recordDecision({
+                        title: payload.title,
+                        description: `Client ${payload.kind === 'clarification' ? 'clarification response' : 'requirement feedback'} accepted by the freelancer.`,
+                        previousValue: payload.previousValue,
+                        currentValue: payload.currentValue,
+                        requirementIds: payload.requirementId ? [payload.requirementId] : [],
+                        author: payload.author,
+                        authorRole: 'client',
+                        approvalStatus: 'client_confirmed',
+                        origin: payload.kind === 'clarification' ? 'clarification' : 'feedback',
+                        note: 'Created from an accepted client response in Client Collaboration.',
+                      })
+                    }}
                     onAnalyzeScopeChange={(requestText) => {
                       const key = `briefready:scope-changes:${projectMeta?.id ?? 'demo'}`
                       try {
@@ -2284,6 +2825,23 @@ export function WorkspaceShell() {
                     lastSavedAt={projectMeta?.updatedAt ?? 'Unsaved session'}
                     ownerId={session.user.id}
                     isDemo={session.isDemo}
+                    onAcceptScopeChange={(item: ScopeComparisonItem, version: string) => {
+                      recordDecision(decisionFromScopeItem({
+                        requirementName: item.requirementName,
+                        classification: item.classification,
+                        originalValue: item.originalValue,
+                        updatedValue: item.updatedValue,
+                        author: session.user.name,
+                        baselineVersion: version,
+                      }))
+                      setScopeSummary(`Accepted scope change: ${item.requirementName} (${item.classification}). Previous value: ${item.originalValue}. Current value: ${item.updatedValue}.`)
+                    }}
+                    onDecisionChange={(items) => {
+                      const changed = items.filter((i) => i.classification !== 'Unchanged' && i.decision !== 'Pending review')
+                      setScopeSummary(changed.length > 0
+                        ? `Scope decisions recorded (${changed.length}): ${changed.slice(0, 5).map((i) => `${i.requirementName} — ${i.decision} (${i.classification})`).join('; ')}.`
+                        : null)
+                    }}
                   />
                 )}
 
@@ -2305,6 +2863,7 @@ export function WorkspaceShell() {
                     deliverables={deliverables}
                     selectedQuestions={selectedQuestions}
                     clarificationLog={clarificationLog}
+                    decisions={decisions}
                   />
                 )}
 
@@ -2388,6 +2947,14 @@ export function WorkspaceShell() {
                                       : Object.fromEntries(project.analysisResult.questions.map((question) => [question.id, true])),
                                   )
                                   setDeliverables(project.deliverables)
+                                  {
+                                    const localWorkspace = project.sources?.length || project.decisions?.length
+                                      ? { sources: project.sources ?? [], decisions: project.decisions ?? [] }
+                                      : loadLocalWorkspaceData(project.id)
+                                    setSources(localWorkspace.sources)
+                                    setDecisions(localWorkspace.decisions)
+                                    setReanalysisNeeded(false)
+                                  }
                                   setClarificationLog(project.clarificationLog)
                                   setDraftText(project.originalRequest)
                                   setReviewId(project.id)
@@ -2407,7 +2974,7 @@ export function WorkspaceShell() {
                                 } else {
                                   applyResult(item.analysis, false)
                                   setReviewId(item.id)
-                                  if (item.customDeliverables) setDeliverables(item.customDeliverables)
+                                  if (Array.isArray(item.customDeliverables)) setDeliverables(item.customDeliverables)
                                   selectTab('overview')
                                 }
                               }}
@@ -2714,8 +3281,11 @@ deliverableEntries: deliverables,
 clarificationLog: clarificationLog,
 analysis: analysis,
 resolvedContradictionIds: resolvedContradictions,
-readinessLabel: readiness?.label ?? 'Pending analysis',
-readinessDetail: readiness?.detail ?? 'Run an analysis to assess project readiness.',
+          readinessLabel: readiness?.label ?? 'Pending analysis',
+          readinessDetail: readiness?.detail ?? 'Run an analysis to assess project readiness.',
+          sources: sources.map((source) => ({ id: source.id, name: source.name, type: source.type, content: source.content })),
+          decisions,
+          scopeSummary,
         }}
         open={assistOpen}
         onOpenChange={setAssistOpen}

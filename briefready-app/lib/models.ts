@@ -1,5 +1,7 @@
 import type { AnalysisMode, AnalyzeResponse, Brief } from './api'
 import type { ClarificationLogEntry, DeliverableEntry } from './export'
+import type { DecisionRecord } from './workspace-data'
+import type { SourceRecord } from './source-types'
 
 export interface User {
   id: string
@@ -45,6 +47,10 @@ export interface Project {
   selectedQuestionIds: Record<string, boolean>
   deliverables: DeliverableEntry[]
   clarificationLog: ClarificationLogEntry[]
+  /** Multi-source library (persisted in projects.workspace_data). */
+  sources: SourceRecord[]
+  /** Decision log records (persisted in projects.workspace_data). */
+  decisions: DecisionRecord[]
   inReviewHistory: boolean
   legacyId?: string | null
 }

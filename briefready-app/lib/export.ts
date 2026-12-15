@@ -1,9 +1,22 @@
 import type { AnalyzeResponse, ClarificationQuestion } from './api'
 
+export interface AcceptanceCriterion {
+  id: string
+  text: string
+  satisfied: boolean
+  approved: boolean
+  source: 'generated' | 'manual'
+  createdAt: string
+}
+
 export interface DeliverableEntry {
   label: string
   checked: boolean
   source: 'confirmed' | 'custom'
+  /** Acceptance criteria are persisted with the deliverable. */
+  criteria?: AcceptanceCriterion[]
+  /** Formal client acceptance is separate from internal completion. */
+  clientAccepted?: boolean
 }
 
 export interface ClarificationLogEntry {
@@ -46,6 +59,10 @@ export function buildClientBriefMarkdown(params: {
       const box = d.checked ? '[x]' : '[ ]'
       const tag = d.source === 'custom' ? ' _(added)_' : ''
       lines.push(`- ${box} ${d.label}${tag}`)
+      for (const criterion of d.criteria ?? []) {
+        if (!criterion.approved) continue
+        lines.push(`  - ${criterion.satisfied ? '[x]' : '[ ]'} ${criterion.text}`)
+      }
     }
     lines.push('')
   }
@@ -74,8 +91,9 @@ export function buildInternalReportMarkdown(params: {
   deliverables: DeliverableEntry[]
   selectedQuestions: ClarificationQuestion[]
   clarificationLog?: ClarificationLogEntry[]
+  decisions?: Array<{ title: string; previousValue: string; currentValue: string; approvalStatus: string; author: string; updatedAt: string }>
 }): string {
-  const { analysis, deliverables, selectedQuestions, clarificationLog = [] } = params
+  const { analysis, deliverables, selectedQuestions, clarificationLog = [], decisions = [] } = params
   const modeLabel =
     analysis.analysis_mode === 'ai'
       ? 'AI-assisted (Gemini extraction + server-side Verification Gate)'
@@ -150,6 +168,14 @@ export function buildInternalReportMarkdown(params: {
       : ['- None']),
     '',
   ]
+
+  if (decisions.length > 0) {
+    lines.push('## Decision log')
+    for (const decision of decisions) {
+      lines.push(`- **${decision.title}** — ${decision.previousValue} → ${decision.currentValue} (${decision.approvalStatus}, ${decision.author}, ${decision.updatedAt})`)
+    }
+    lines.push('')
+  }
 
   if (clarificationLog.length > 0) {
     lines.push('## Client clarification history')

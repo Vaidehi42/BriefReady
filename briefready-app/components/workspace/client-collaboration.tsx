@@ -49,6 +49,14 @@ export interface ClientCollaborationProps {
   onNavigateToQuestions: (questionId?: string) => void
   onAnalyzeScopeChange: (requestText: string) => void
   onPendingCountChange?: (count: number) => void
+  onClientDecision?: (payload: {
+    kind: 'clarification' | 'feedback'
+    title: string
+    previousValue: string
+    currentValue: string
+    requirementId?: string | null
+    author: string
+  }) => void
 }
 
 export function ClientCollaboration({
@@ -60,6 +68,7 @@ export function ClientCollaboration({
   onNavigateToQuestions,
   onAnalyzeScopeChange,
   onPendingCountChange,
+  onClientDecision,
 }: ClientCollaborationProps) {
   const [subTab, setSubTab] = useState<CollabSubTab>('responses')
   const [responseFilter, setResponseFilter] = useState<ResponseFilter>('all')
@@ -186,6 +195,19 @@ export function ClientCollaboration({
     setError(null)
     try {
       await updateClarificationResponseStatus(responseId, status)
+      if (status === 'accepted') {
+        const response = responses.find((r) => r.id === responseId)
+        if (response) {
+          onClientDecision?.({
+            kind: 'clarification',
+            title: (response.questionText || 'Client clarification').slice(0, 120),
+            previousValue: 'Awaiting client clarification',
+            currentValue: response.answerText || 'Accepted client response',
+            requirementId: response.questionId ?? null,
+            author: 'Client',
+          })
+        }
+      }
       await fetchBundle(true)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update response status.')
@@ -202,6 +224,19 @@ export function ClientCollaboration({
     setError(null)
     try {
       await updateRequirementFeedbackStatus(feedbackId, status)
+      if (status === 'applied') {
+        const entry = feedback.find((f) => f.id === feedbackId)
+        if (entry) {
+          onClientDecision?.({
+            kind: 'feedback',
+            title: `Requirement feedback: ${(entry.requirementText || entry.requirementId || 'Requirement').slice(0, 100)}`,
+            previousValue: 'Client feedback pending review',
+            currentValue: entry.comment || 'Client feedback applied',
+            requirementId: entry.requirementId ?? null,
+            author: 'Client',
+          })
+        }
+      }
       await fetchBundle(true)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update feedback status.')

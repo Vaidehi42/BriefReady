@@ -12,6 +12,8 @@ import {
   type DeliverableEntry,
 } from '@/lib/export'
 import { generateProjectPdf, type ReportOptions, type ReportType } from '@/lib/pdf-export'
+import { downloadProjectDocx } from '@/lib/docx-export'
+import type { DecisionRecord } from '@/lib/workspace-data'
 import type { ProjectMetadata } from '@/lib/project-meta'
 import { cn } from '@/lib/utils'
 import { ToolbarButton } from './panel'
@@ -23,6 +25,7 @@ export function ExportCentre({
   deliverables,
   selectedQuestions,
   clarificationLog,
+  decisions = [],
 }: {
   analysis: AnalyzeResponse
   projectMeta: ProjectMetadata
@@ -30,9 +33,12 @@ export function ExportCentre({
   deliverables: DeliverableEntry[]
   selectedQuestions: ClarificationQuestion[]
   clarificationLog: ClarificationLogEntry[]
+  decisions?: DecisionRecord[]
 }) {
   const [reportType, setReportType] = useState<ReportType>('client')
   const [copied, setCopied] = useState(false)
+  const [docxBusy, setDocxBusy] = useState(false)
+  const [docxError, setDocxError] = useState<string | null>(null)
   const [options, setOptions] = useState<ReportOptions>({
     includeOverview: true,
     includeChecklist: true,
@@ -47,7 +53,7 @@ export function ExportCentre({
 
   const markdown =
     reportType === 'internal'
-      ? buildInternalReportMarkdown({ analysis, deliverables, selectedQuestions, clarificationLog })
+      ? buildInternalReportMarkdown({ analysis, deliverables, selectedQuestions, clarificationLog, decisions })
       : buildClientBriefMarkdown({ analysis, deliverables, selectedQuestions })
 
   const handleCopyMarkdown = async () => {
@@ -68,6 +74,28 @@ export function ExportCentre({
     a.download = `${slug}-${reportType}.md`
     a.click()
     URL.revokeObjectURL(url)
+  }
+
+  const handleDownloadDocx = async () => {
+    setDocxBusy(true)
+    setDocxError(null)
+    try {
+      await downloadProjectDocx({
+        projectName: projectMeta.name,
+        projectDescription: projectMeta.description,
+        analysis,
+        deliverables,
+        selectedQuestions,
+        decisions,
+        clarificationLog,
+        includeInternalNotes: reportType === 'internal',
+        preparedBy: options.freelancerName,
+      })
+    } catch (err) {
+      setDocxError(err instanceof Error ? err.message : 'DOCX generation failed.')
+    } finally {
+      setDocxBusy(false)
+    }
   }
 
   const handleDownloadPdf = () => {
@@ -153,6 +181,10 @@ export function ExportCentre({
             <Download className="size-3.5" aria-hidden="true" />
             Download PDF
           </ToolbarButton>
+          <ToolbarButton variant="primary" onClick={() => void handleDownloadDocx()}>
+            <FileText className="size-3.5" aria-hidden="true" />
+            {docxBusy ? 'Building DOCX...' : 'Download DOCX'}
+          </ToolbarButton>
           <ToolbarButton onClick={() => window.print()}>
             <Printer className="size-3.5" aria-hidden="true" />
             Print
@@ -167,6 +199,9 @@ export function ExportCentre({
           </ToolbarButton>
         </div>
       </div>
+
+      {docxError && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">{docxError}</p>}
+      <p className="text-[11px] text-muted-foreground">DOCX exports include the brief, requirements, questions, deliverables with approved acceptance criteria, and approved decisions. Internal notes are excluded unless the Evidence report is selected.</p>
 
       {/* Section Customisation */}
       <div className="flex flex-wrap items-center gap-4 rounded-lg border border-[#E2E8F0] bg-white px-4 py-2.5 text-xs text-[#0F172A]">

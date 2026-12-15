@@ -54,6 +54,7 @@ export function RequirementReview({
   onSelect,
   onSelectContradiction,
   onToggleResolved,
+  sources = [],
 }: {
   items: RequirementItem[]
   contradictions?: Contradiction[]
@@ -62,10 +63,12 @@ export function RequirementReview({
   onSelect: (id: string) => void
   onSelectContradiction?: (id: string) => void
   onToggleResolved?: (id: string) => void
+  sources?: Array<{ id: string; name: string }>
 }) {
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<Status | 'all' | 'contradictions'>('all')
   const [categoryFilter, setCategoryFilter] = useState<string>('all')
+  const [sourceFilter, setSourceFilter] = useState<string>('all')
   const tableRef = useRef<HTMLTableSectionElement>(null)
 
   useEffect(() => {
@@ -81,6 +84,16 @@ export function RequirementReview({
     () => Array.from(new Set(items.map((item) => item.category))).sort(),
     [items],
   )
+  const sourceOptions = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const source of sources) map.set(source.id, source.name)
+    for (const item of items) {
+      for (const ref of item.source_refs ?? []) {
+        if (!map.has(ref.source_id)) map.set(ref.source_id, ref.source_name)
+      }
+    }
+    return Array.from(map.entries()).map(([id, name]) => ({ id, name }))
+  }, [items, sources])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -88,13 +101,21 @@ export function RequirementReview({
       if (statusFilter !== 'all' && statusFilter !== 'contradictions' && normalizeStatus(item.status) !== statusFilter) return false
       if (statusFilter === 'contradictions') return false
       if (categoryFilter !== 'all' && item.category !== categoryFilter) return false
+      if (sourceFilter !== 'all') {
+        const refs = item.source_refs ?? []
+        if (refs.length > 0) {
+          if (!refs.some((ref) => ref.source_id === sourceFilter)) return false
+        } else if (item.status === 'Confirmed') {
+          return false
+        }
+      }
       if (q) {
-        const hay = `${item.text} ${item.source_quote ?? ''} ${item.reason ?? ''} ${item.category}`.toLowerCase()
+        const hay = `${item.text} ${item.source_quote ?? ''} ${item.reason ?? ''} ${item.category} ${(item.source_refs ?? []).map((ref) => ref.source_name).join(' ')}`.toLowerCase()
         if (!hay.includes(q)) return false
       }
       return true
     })
-  }, [items, query, statusFilter, categoryFilter])
+  }, [items, query, statusFilter, categoryFilter, sourceFilter])
 
   const counts = useMemo(() => ({
     confirmed: items.filter((item) => normalizeStatus(item.status) === 'confirmed').length,
@@ -124,7 +145,7 @@ export function RequirementReview({
         </div>
 
         <div className="px-4 pb-3 sm:px-5">
-          <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_190px]">
+          <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_190px_190px]">
             <label className="relative block min-w-0">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#71839A]" aria-hidden="true" />
               <input
@@ -146,6 +167,17 @@ export function RequirementReview({
             >
               <option value="all">All categories</option>
               {categories.map((category) => <option key={category} value={category}>{category}</option>)}
+            </select>
+            <label className="sr-only" htmlFor="requirement-source-filter">Filter by source</label>
+            <select
+              id="requirement-source-filter"
+              value={sourceFilter}
+              onChange={(event) => setSourceFilter(event.target.value)}
+              aria-label="Filter by source"
+              className="h-9 min-w-0 rounded-lg border border-[#DCE5F0] bg-white px-3 text-[12px] font-medium text-[#405772] shadow-[0_1px_2px_rgba(15,23,42,0.025)] focus:border-[#7EA2D0] focus:outline-none focus:ring-2 focus:ring-blue-100 dark:border-white/10 dark:bg-background dark:text-foreground dark:focus:ring-blue-400/10"
+            >
+              <option value="all">All sources</option>
+              {sourceOptions.map((source) => <option key={source.id} value={source.id}>{source.name}</option>)}
             </select>
           </div>
 
@@ -245,6 +277,15 @@ export function RequirementReview({
                       <td className="px-2.5 py-2.5 sm:px-3"><StatusBadge status={normalizeStatus(item.status)} /></td>
                       <td className="px-2.5 py-2.5 text-[11px] leading-snug text-[#647B94] sm:px-3 dark:text-slate-400">
                         {item.source_quote ? <span className="line-clamp-2 italic text-[#405873] dark:text-slate-300">&ldquo;{item.source_quote}&rdquo;</span> : <span className="line-clamp-2">{item.reason || 'No supporting quotation provided.'}</span>}
+                        {(item.source_refs ?? []).length > 0 && (
+                          <span className="mt-1 flex flex-wrap gap-1">
+                            {(item.source_refs ?? []).map((ref, refIdx) => (
+                              <span key={`${ref.source_id}-${refIdx}`} className="rounded border border-[#DCE5F2] bg-[#F8FAFD] px-1.5 py-0.5 text-[9px] font-medium text-[#315C91] dark:border-white/10 dark:bg-white/5 dark:text-blue-200">
+                                {ref.source_name}{ref.locator ? ` · ${ref.locator}` : ''}
+                              </span>
+                            ))}
+                          </span>
+                        )}
                       </td>
                     </tr>
                   )
@@ -285,12 +326,12 @@ export function RequirementReview({
               </div>
               <div className="relative mt-2.5 grid gap-2 md:grid-cols-[1fr_34px_1fr] md:items-stretch">
                 <button type="button" onClick={() => onSelectContradiction?.(previewContradiction.id)} className="min-w-0 rounded-lg border border-[#E5DDF5] bg-white/80 px-3 py-2.5 text-left transition hover:border-purple-300 hover:bg-white dark:border-purple-400/15 dark:bg-white/[0.025] dark:hover:bg-white/5">
-                  <span className="block text-[9px] font-bold uppercase tracking-[0.08em] text-[#7D6A9F]">Statement A</span>
+                  <span className="block text-[9px] font-bold uppercase tracking-[0.08em] text-[#7D6A9F]">Statement A{previewContradiction.source_ref_a ? ` · ${previewContradiction.source_ref_a.source_name}${previewContradiction.source_ref_a.locator ? ` · ${previewContradiction.source_ref_a.locator}` : ''}` : ''}</span>
                   <span className="mt-1 block text-[12px] leading-relaxed text-[#263650] dark:text-slate-200">&ldquo;{previewContradiction.quote_a}&rdquo;</span>
                 </button>
                 <span className="flex items-center justify-center text-[17px] font-medium text-purple-500" aria-hidden="true">≠</span>
                 <button type="button" onClick={() => onSelectContradiction?.(previewContradiction.id)} className="min-w-0 rounded-lg border border-[#E5DDF5] bg-white/80 px-3 py-2.5 text-left transition hover:border-purple-300 hover:bg-white dark:border-purple-400/15 dark:bg-white/[0.025] dark:hover:bg-white/5">
-                  <span className="block text-[9px] font-bold uppercase tracking-[0.08em] text-[#7D6A9F]">Statement B</span>
+                  <span className="block text-[9px] font-bold uppercase tracking-[0.08em] text-[#7D6A9F]">Statement B{previewContradiction.source_ref_b ? ` · ${previewContradiction.source_ref_b.source_name}${previewContradiction.source_ref_b.locator ? ` · ${previewContradiction.source_ref_b.locator}` : ''}` : ''}</span>
                   <span className="mt-1 block text-[12px] leading-relaxed text-[#263650] dark:text-slate-200">&ldquo;{previewContradiction.quote_b}&rdquo;</span>
                 </button>
               </div>

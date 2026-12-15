@@ -22,6 +22,7 @@ import {
   formatScopeChangeReport,
   type FreelancerDecision,
   type ScopeChangeClassification,
+  type ScopeComparisonItem,
   type ScopeComparisonMode,
   type ScopeComparisonResult,
 } from '@/lib/scope-comparison'
@@ -67,6 +68,8 @@ export interface ScopeChangesProps {
   lastSavedAt?: string
   ownerId?: string | null
   isDemo?: boolean
+  onAcceptScopeChange?: (item: ScopeComparisonItem, baselineVersion: string) => void
+  onDecisionChange?: (items: ScopeComparisonItem[], baselineVersion: string) => void
 }
 
 export function ScopeChanges({
@@ -77,6 +80,8 @@ export function ScopeChanges({
   lastSavedAt = 'Unsaved session',
   ownerId = null,
   isDemo = true,
+  onAcceptScopeChange,
+  onDecisionChange,
 }: ScopeChangesProps) {
   const [updateText, setUpdateText] = useState('')
   const [updateMode, setUpdateMode] = useState<ScopeComparisonMode>('incremental')
@@ -225,6 +230,11 @@ export function ScopeChanges({
     )
     const nextResult = { ...result, items: nextItems }
     setResult(nextResult)
+    if (decision === 'Accept') {
+      const accepted = nextItems.find((item) => item.id === itemId)
+      if (accepted) onAcceptScopeChange?.(accepted, baselineVersion)
+    }
+    onDecisionChange?.(nextItems, baselineVersion)
 
     if (activeComparisonId && canPersist) {
       const decisions: Record<string, { decision: FreelancerDecision; reviewNote: string }> = {}
@@ -609,6 +619,74 @@ export function ScopeChanges({
               </div>
             ))}
           </div>
+
+          {(() => {
+            const changed = result.items.filter((i) => i.classification !== 'Unchanged' && i.classification !== 'Not Mentioned in Update')
+            const added = result.items.filter((i) => i.classification === 'Added')
+            const removed = result.items.filter((i) => i.classification === 'Explicitly Removed')
+            const modified = result.items.filter((i) => i.classification === 'Modified')
+            const changedNames = changed.map((i) => `${i.requirementName} ${i.originalValue} ${i.updatedValue}`.toLowerCase())
+            const words = (text: string) => text.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length > 3)
+            const overlap = (text: string) => {
+              const ws = words(text)
+              return ws.some((w) => changedNames.some((name) => name.includes(w)))
+            }
+            const affectedDeliverables = baseline.deliverables_checklist.filter((label) => overlap(label))
+            const affectedQuestions = baseline.questions.filter((q) => overlap(q.question) || baseline.items.some((item) => item.id === q.linked_item_id && overlap(item.text)))
+            const timelineItems = changed.filter((i) => i.impactAreas.some((a) => /timeline|schedule/i.test(a)) || i.requirementName === 'Delivery deadline')
+            const budgetItems = changed.filter((i) => i.impactAreas.some((a) => /commercial|budget|margin/i.test(a)) || i.requirementName === 'Project budget')
+            const newClarifications = [
+              ...result.summary.unresolvedQuestions,
+              ...changed.map((i) => i.suggestedQuestion).filter((q): q is string => Boolean(q) && !result.summary.unresolvedQuestions.includes(q as string)),
+            ]
+            const cards = [
+              {
+                title: 'Requirement impact',
+                lines: [
+                  `${added.length} added, ${modified.length} modified, ${removed.length} explicitly removed.`,
+                  ...changed.slice(0, 4).map((i) => `${i.requirementName}: ${i.classification}`),
+                ],
+              },
+              {
+                title: 'Deliverable impact',
+                lines: affectedDeliverables.length > 0 ? affectedDeliverables.map((d) => `Review deliverable: ${d}`) : ['No matching deliverable was linked automatically. Review the deliverables checklist.'],
+              },
+              {
+                title: 'Dependency impact',
+                lines: affectedQuestions.length > 0
+                  ? affectedQuestions.slice(0, 5).map((q) => `Related clarification: ${q.question}`)
+                  : ['No linked clarification questions were found. Check the Dependency Map for related requirements.'],
+              },
+              {
+                title: 'Schedule implications',
+                lines: timelineItems.length > 0
+                  ? timelineItems.map((i) => `${i.requirementName}: ${i.impactExplanation}`)
+                  : ['No confirmed timeline change was found in the update. Precise schedule impact requires further estimation.'],
+              },
+              {
+                title: 'Budget implications',
+                lines: budgetItems.length > 0
+                  ? budgetItems.map((i) => `${i.requirementName}: ${i.impactExplanation}`)
+                  : ['No confirmed budget change was found in the update. Additional cost requires further estimation.'],
+              },
+              {
+                title: 'New clarifications',
+                lines: newClarifications.length > 0 ? newClarifications.slice(0, 6) : ['No new clarification questions are required before approval.'],
+              },
+            ]
+            return (
+              <section aria-label="Scope impact analysis" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {cards.map((card) => (
+                  <div key={card.title} className="rounded-xl border border-border bg-card p-3.5">
+                    <p className="text-xs font-semibold text-foreground">{card.title}</p>
+                    <ul className="mt-1.5 space-y-1 text-[11px] leading-relaxed text-muted-foreground">
+                      {card.lines.map((line, idx) => <li key={idx}>• {line}</li>)}
+                    </ul>
+                  </div>
+                ))}
+              </section>
+            )
+          })()}
 
           {result.summary.commercialOrScheduleConflict && result.summary.conflictExplanation && (
             <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-800 dark:text-amber-200">
