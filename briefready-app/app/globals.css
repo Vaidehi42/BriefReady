@@ -75,6 +75,11 @@
   --accent: #dbeafe;
   --accent-foreground: #1e40af;
   --highlight: #1e40af;
+  --readiness-bg: #f3f6fa;
+  --readiness-surface: #ffffff;
+  --readiness-border: #dce5ef;
+  --readiness-blocked-bg: #fcebec;
+  --readiness-navy: #0d1f36;
   --destructive: #dc2626;
   --border: #e2e8f0;
   --input: #ffffff;
@@ -110,6 +115,11 @@
   --accent: #dbeafe;
   --accent-foreground: #0b1f3a;
   --highlight: #dbeafe;
+  --readiness-bg: #0b1628;
+  --readiness-surface: #11223b;
+  --readiness-border: #233858;
+  --readiness-blocked-bg: rgb(220 38 38 / 0.16);
+  --readiness-navy: #0d1f36;
   --destructive: #f87171;
   --border: rgb(219 234 254 / 0.11);
   --input: rgb(219 234 254 / 0.16);

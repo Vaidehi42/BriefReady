@@ -107,6 +107,7 @@ import { ExportCentre } from './export-centre'
 import { MyProjects } from './my-projects'
 import { NewAnalysisView } from './new-analysis-view'
 import { Overview } from './overview'
+import { ProjectReadiness } from './project-readiness'
 import { ProfileView, PreferencesView, AccountSettingsView } from './profile-views'
 import { ProjectHistory } from './project-history'
 import { Questions } from './questions'
@@ -1833,14 +1834,16 @@ export function WorkspaceShell() {
             >
               <Menu className="size-4" aria-hidden="true" />
             </button>
-            <div className="min-w-0">
-              <p className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
-                <span className="truncate max-w-[200px] sm:max-w-xs">{projectMeta?.name || 'BriefReady'}</span>
-                <span aria-hidden="true">/</span>
-                <span className="text-foreground/80">{TAB_META[tab].title}</span>
-              </p>
-              <h1 className="truncate text-lg font-semibold tracking-tight text-foreground">{TAB_META[tab].title}</h1>
-            </div>
+            {!(tab === 'readiness' || tab === 'scope-changes' || tab === 'communication' || tab === 'exports' || tab === 'history') && (
+              <div className="min-w-0">
+                <p className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                  <span className="truncate max-w-[200px] sm:max-w-xs">{projectMeta?.name || 'BriefReady'}</span>
+                  <span aria-hidden="true">/</span>
+                  <span className="text-foreground/80">{TAB_META[tab].title}</span>
+                </p>
+                <h1 className="truncate text-lg font-semibold tracking-tight text-foreground">{TAB_META[tab].title}</h1>
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
@@ -1949,7 +1952,7 @@ export function WorkspaceShell() {
               </div>
             ) : (
               <>
-                {tab !== 'overview' && tab !== 'new-analysis' && (
+                {!(tab === 'overview' || tab === 'new-analysis' || tab === 'readiness' || tab === 'scope-changes' || tab === 'communication' || tab === 'exports' || tab === 'history') && (
                   <div className="border-b border-border pb-3">
                     <h2 className="text-[22px] font-semibold tracking-tight text-foreground">{TAB_META[tab].title}</h2>
                     <p className="mt-0.5 text-sm text-muted-foreground">{TAB_META[tab].subtitle}</p>
@@ -2149,16 +2152,17 @@ export function WorkspaceShell() {
                   <Deliverables deliverables={deliverables} onChange={setDeliverables} />
                 )}
 
-                {tab === 'readiness' && readiness && (
-                  <section className="rounded-lg border border-border bg-card p-5 shadow-hairline">
-                    <h2 className="text-base font-semibold text-foreground">Project Readiness</h2>
-                    <div className={cn('mt-3 flex items-start gap-2.5 rounded-lg border px-4 py-3 text-xs', readiness.tone)}>
-                      <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                      <div>
-                        <span className="font-semibold">{readiness.label}:</span> {readiness.detail}
-                      </div>
-                    </div>
-                  </section>
+                {tab === 'readiness' && readiness && analysis && (
+                  <ProjectReadiness
+                    readiness={readiness}
+                    unresolvedContradictions={analysis.contradictions.filter((c) => !resolvedContradictions[c.id])}
+                    unansweredHighQuestions={analysis.questions.filter((q) => q.priority_label === 'High' && !effectiveAnsweredQuestionIds[q.id])}
+                    clearedCount={
+                      analysis.contradictions.filter((c) => Boolean(resolvedContradictions[c.id])).length +
+                      analysis.questions.filter((q) => q.priority_label === 'High' && Boolean(effectiveAnsweredQuestionIds[q.id])).length
+                    }
+                    onNavigate={selectTab}
+                  />
                 )}
 
                 {tab === 'client-collaboration' && (

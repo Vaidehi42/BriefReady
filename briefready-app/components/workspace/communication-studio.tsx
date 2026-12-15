@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Check, Copy, Download, ExternalLink, Mail, RotateCcw } from 'lucide-react'
+import { Check, Copy, Download, ExternalLink, Mail, MessageSquare, Pencil, RotateCcw, Tag } from 'lucide-react'
 import type { AnalyzeResponse, ClarificationQuestion } from '@/lib/api'
 import type { DemoSession } from '@/lib/auth-service'
 import type { ProjectMetadata } from '@/lib/project-meta'
@@ -219,119 +219,177 @@ export function CommunicationStudio({
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      {/* Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2">
-            <label htmlFor="comm-template" className="text-xs font-medium text-muted-foreground">Template</label>
-            <select
-              id="comm-template"
-              value={template}
-              onChange={(e) => {
-                const t = e.target.value as TemplateId
-                setTemplate(t)
-                regenerate(t, tone)
-              }}
-              className="h-8 rounded-md border border-border bg-input px-2.5 text-xs text-foreground"
+    <div className="flex flex-col gap-4 pb-20 sm:pb-8">
+      {/* Hero Banner */}
+      <section className="relative overflow-hidden rounded-[14px] border border-[#E4DCF7] bg-gradient-to-r from-[#F3EEFE] via-[#F7F4FE] to-[#FFFFFF] px-6 py-4 dark:border-[#342E4F] dark:from-[#211C33] dark:via-[#1C1A2B] dark:to-[#131C2E]">
+        <div className="flex items-center justify-between gap-6">
+          <div className="flex items-center gap-4">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#EAE2FD] text-[#7C3AED] dark:bg-purple-950/60 dark:text-purple-300">
+              <Mail className="size-4.5" aria-hidden="true" />
+            </span>
+            <span className="h-7 w-px shrink-0 bg-[#DFD5F6] dark:bg-purple-900/60" aria-hidden="true" />
+            <h2
+              title="Draft, edit, and send clarification emails or WhatsApp messages from your project analysis."
+              aria-label="Client Communication Studio: Draft, edit, and send clarification emails or WhatsApp messages from your project analysis."
+              className="text-xl font-bold tracking-tight text-[#0D1F36] dark:text-white sm:text-2xl"
             >
-              {TEMPLATES.map((t) => (
-                <option key={t.id} value={t.id}>{t.label}</option>
-              ))}
-            </select>
+              Client Communication Studio
+            </h2>
           </div>
 
-          <div className="flex items-center gap-2">
-            <label htmlFor="comm-tone" className="text-xs font-medium text-muted-foreground">Tone</label>
-            <select
-              id="comm-tone"
-              value={tone}
-              onChange={(e) => {
-                const tn = e.target.value as Tone
-                setTone(tn)
-                regenerate(template, tn)
-              }}
-              className="h-8 rounded-md border border-border bg-input px-2.5 text-xs text-foreground"
-            >
-              <option value="professional">Professional</option>
-              <option value="friendly">Friendly</option>
-              <option value="concise">Concise</option>
-            </select>
+          <div className="hidden shrink-0 sm:block" aria-hidden="true">
+            <svg width="136" height="68" viewBox="0 0 136 68" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M18 68C36 42 84 36 136 44V68H18Z" fill="#EDE9FE" fillOpacity="0.85" />
+              <path d="M40 22L32 18M39 30H30M42 38L35 42" stroke="#7C3AED" strokeWidth="1.6" strokeLinecap="round" />
+              <rect x="62" y="10" width="44" height="36" rx="4" transform="rotate(8 62 10)" fill="#FFFFFF" stroke="#DDD6FE" strokeWidth="1.4" />
+              <rect x="69" y="18" width="26" height="3" rx="1.5" transform="rotate(8 69 18)" fill="#C4B5FD" />
+              <rect x="68" y="25" width="20" height="3" rx="1.5" transform="rotate(8 68 25)" fill="#DDD6FE" />
+              <path d="M52 28L82 46L112 28V60C112 62.2 110.2 64 108 64H56C53.8 64 52 62.2 52 60V28Z" fill="#C4B5FD" />
+              <path d="M52 28L82 46L112 28" stroke="#A78BFA" strokeWidth="1.5" strokeLinejoin="round" />
+            </svg>
           </div>
-
-          <ToolbarButton onClick={() => regenerate()}>
-            <RotateCcw className="size-3.5" aria-hidden="true" />
-            Reset draft
-          </ToolbarButton>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <ToolbarButton onClick={handleCopy}>
-            {copied ? <Check className="size-3.5 text-[#1F8A4C]" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
-            {copied ? 'Copied' : 'Copy Email'}
-          </ToolbarButton>
-          <ToolbarButton onClick={handleDownloadTxt}>
-            <Download className="size-3.5" aria-hidden="true" />
-            .txt
-          </ToolbarButton>
-          <ToolbarButton variant="primary" onClick={handleOpenGmail}>
-            <Mail className="size-3.5" aria-hidden="true" />
-            Open in Gmail
-            <ExternalLink className="size-3" aria-hidden="true" />
-          </ToolbarButton>
-        </div>
-      </div>
+      </section>
 
       {gmailNotice && (
-        <p role="status" className="rounded-md border border-[#1D4ED8]/30 bg-[#DBEAFE]/50 px-3.5 py-2 text-xs text-foreground">
+        <p role="status" className="rounded-lg border border-[#1D4ED8]/30 bg-[#DBEAFE]/50 px-4 py-2.5 text-xs text-foreground">
           {gmailNotice}
         </p>
       )}
 
-      {/* Email Composer */}
-      <div className="space-y-3 rounded-lg border border-border bg-card p-5">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1">
-            <label htmlFor="comm-to" className="text-xs font-medium text-muted-foreground">Recipient email (optional)</label>
-            <input
-              id="comm-to"
-              type="email"
-              value={recipient}
-              onChange={(e) => setRecipient(e.target.value)}
-              placeholder="client@company.com"
-              className="h-9 w-full rounded-md border border-border bg-input px-3 text-sm text-foreground focus:border-[#1D4ED8] focus:bg-card focus:outline-none"
-            />
+      {/* Compose Message Card */}
+      <section className="rounded-xl border border-[var(--readiness-border)] bg-[var(--readiness-surface)] shadow-xs">
+        <header className="flex items-center gap-2.5 border-b border-[var(--readiness-border)] px-5 py-3.5">
+          <span className="flex size-7 items-center justify-center rounded-lg bg-[#F3EEFE] text-[#7C3AED] dark:bg-purple-950/50 dark:text-purple-300">
+            <Pencil className="size-3.5" aria-hidden="true" />
+          </span>
+          <h3 className="text-sm font-bold text-foreground">Compose message</h3>
+        </header>
+
+        {/* Toolbar Row */}
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-[var(--readiness-border)] px-5 py-3">
+          <div className="flex w-full min-w-0 flex-col gap-3 sm:w-auto sm:flex-row sm:flex-nowrap sm:items-center">
+            <div className="flex items-center gap-2">
+              <label htmlFor="comm-template" className="shrink-0 whitespace-nowrap text-sm font-medium text-muted-foreground">Template</label>
+              <select
+                id="comm-template"
+                value={template}
+                onChange={(e) => {
+                  const t = e.target.value as TemplateId
+                  setTemplate(t)
+                  regenerate(t, tone)
+                }}
+                className="h-10 w-full truncate whitespace-nowrap rounded-lg border border-[var(--readiness-border)] bg-background px-3 text-sm text-foreground focus:border-[#1D4ED8] focus:outline-none sm:w-[260px] sm:flex-[0_0_260px]"
+              >
+                {TEMPLATES.map((t) => (
+                  <option key={t.id} value={t.id}>{t.label}</option>
+                ))}
+              </select>
+            </div>
+
+            <span className="hidden h-6 w-px shrink-0 bg-[var(--readiness-border)] sm:inline-block" aria-hidden="true" />
+
+            <div className="flex items-center gap-2">
+              <label htmlFor="comm-tone" className="shrink-0 whitespace-nowrap text-sm font-medium text-muted-foreground">Tone</label>
+              <select
+                id="comm-tone"
+                value={tone}
+                onChange={(e) => {
+                  const tn = e.target.value as Tone
+                  setTone(tn)
+                  regenerate(template, tn)
+                }}
+                className="h-10 w-full truncate whitespace-nowrap rounded-lg border border-[var(--readiness-border)] bg-background px-3 text-sm text-foreground focus:border-[#1D4ED8] focus:outline-none sm:w-[150px] sm:flex-[0_0_150px]"
+              >
+                <option value="professional">Professional</option>
+                <option value="friendly">Friendly</option>
+                <option value="concise">Concise</option>
+              </select>
+            </div>
           </div>
-          <div className="space-y-1">
-            <label htmlFor="comm-subject" className="text-xs font-medium text-muted-foreground">Subject</label>
-            <input
-              id="comm-subject"
-              type="text"
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              className="h-9 w-full rounded-md border border-border bg-input px-3 text-sm text-foreground focus:border-[#1D4ED8] focus:bg-card focus:outline-none"
-            />
+
+          <div className="grid w-full shrink-0 grid-cols-2 gap-2 whitespace-nowrap sm:flex sm:w-auto sm:flex-nowrap sm:items-center">
+            <ToolbarButton className="h-10 rounded-lg px-3 text-sm" onClick={() => regenerate()}>
+              <RotateCcw className="size-4" aria-hidden="true" />
+              Reset draft
+            </ToolbarButton>
+            <ToolbarButton className="h-10 rounded-lg px-3 text-sm" onClick={handleCopy}>
+              {copied ? <Check className="size-4 text-[#1F8A4C]" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
+              {copied ? 'Copied' : 'Copy Email'}
+            </ToolbarButton>
+            <ToolbarButton className="h-10 rounded-lg px-3 text-sm" onClick={handleDownloadTxt}>
+              <Download className="size-4" aria-hidden="true" />
+              .txt
+            </ToolbarButton>
+            <button
+              type="button"
+              onClick={handleOpenGmail}
+              className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#0D1F36] px-3.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#162D4D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8] dark:bg-[#1D4ED8] dark:hover:bg-[#1E40AF]"
+            >
+              <svg className="size-4 shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M20 4H4C2.9 4 2 4.9 2 6V18C2 19.1 2.9 20 4 20H20C21.1 20 22 19.1 22 18V6C22 4.9 21.1 4 20 4Z" fill="#FFFFFF" fillOpacity="0.15" />
+                <path d="M4 7L12 13L20 7" stroke="#EA4335" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              Open in Gmail
+              <ExternalLink className="size-3.5" aria-hidden="true" />
+            </button>
           </div>
         </div>
 
-        <div className="space-y-1">
-          <label htmlFor="comm-body" className="text-xs font-medium text-muted-foreground">Message body</label>
-          <textarea
-            id="comm-body"
-            rows={14}
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-            className="w-full rounded-md border border-border bg-input p-3.5 text-sm leading-relaxed text-foreground focus:border-[#1D4ED8] focus:bg-card focus:outline-none"
-          />
-        </div>
+        {/* Email Composer Fields */}
+        <div className="space-y-4 p-5">
+          <div className="grid gap-3.5 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label htmlFor="comm-to" className="text-xs font-semibold text-foreground">Recipient email (optional)</label>
+              <div className="relative">
+                <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                <input
+                  id="comm-to"
+                  type="email"
+                  value={recipient}
+                  onChange={(e) => setRecipient(e.target.value)}
+                  placeholder="client@company.com"
+                  className="h-9 w-full rounded-lg border border-[var(--readiness-border)] bg-muted/40 pl-9 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus:border-[#1D4ED8] focus:bg-background focus:outline-none"
+                />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="comm-subject" className="text-xs font-semibold text-foreground">Subject</label>
+              <div className="relative">
+                <Tag className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                <input
+                  id="comm-subject"
+                  type="text"
+                  value={subject}
+                  onChange={(e) => setSubject(e.target.value)}
+                  className="h-9 w-full rounded-lg border border-[var(--readiness-border)] bg-muted/40 pl-9 pr-3 text-xs text-foreground focus:border-[#1D4ED8] focus:bg-background focus:outline-none"
+                />
+              </div>
+            </div>
+          </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
-          <span>Tip: Download your PDF brief from Reports &amp; Exports to attach it manually in Gmail.</span>
-          <button type="button" onClick={onOpenQuestions} className="font-medium text-[#1D4ED8] hover:underline">
-            Log client reply in Clarification Questions →
-          </button>
+          <div className="space-y-1.5">
+            <label htmlFor="comm-body" className="text-xs font-semibold text-foreground">Message body</label>
+            <div className="relative">
+              <MessageSquare className="pointer-events-none absolute left-3.5 top-3.5 size-4 text-muted-foreground" aria-hidden="true" />
+              <textarea
+                id="comm-body"
+                rows={13}
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                className="w-full rounded-lg border border-[var(--readiness-border)] bg-muted/40 py-3 pl-10 pr-4 text-sm leading-relaxed text-foreground focus:border-[#1D4ED8] focus:bg-background focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--readiness-border)] pt-3 text-xs text-muted-foreground">
+            <span>Tip: Download your PDF brief from Reports &amp; Exports to attach it manually in Gmail.</span>
+            <button type="button" onClick={onOpenQuestions} className="font-semibold text-[#1D4ED8] hover:underline dark:text-blue-400">
+              Log client reply in Clarification Questions →
+            </button>
+          </div>
         </div>
-      </div>
+      </section>
     </div>
   )
 }

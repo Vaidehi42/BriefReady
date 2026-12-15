@@ -3,14 +3,13 @@
   'use strict';
   const BR = (globalThis.BR = globalThis.BR || {});
   BR.sample = {
-    title: 'Bakery website (sample)',
+    title: 'UrbanThread online store (sample)',
     text:
-      'Hi! We run a small bakery and need a modern website quickly. ' +
-      'It should have a home page, a menu page and a contact form, a photo gallery, and maybe online orders if possible. ' +
+      'Hi! We are launching an e-commerce store for our clothing brand and need a modern online store quickly. ' +
+      'Customers should be able to browse our product catalogue, add items to a shopping cart, and complete checkout with online payment. ' +
+      'We will use Shopify or WooCommerce, whichever is cheaper. ' +
       'Up to 2 rounds of revisions are fine. ' +
-      'We will use WordPress or Shopify, whichever is cheaper. ' +
-      'We will provide all the text and photos, and you will also write the text for the menu. ' +
-      'Budget is around $2,000. Please have it live by next month, definitely before 15 January 2026.',
+      'Budget is around $3,500. Please have it live by next month, definitely before 15 January 2026.',
     EXAMPLES: [
       { label: 'One-line request', text: 'Build a modern website quickly' },
       { label: 'Mobile app idea', text: 'We want an app for our gym members where they can book classes and see their progress. It should be simple and user-friendly. Launch in Q3. Budget is flexible.' },

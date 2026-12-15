@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Check, Copy, Download, FileCheck2, FileText, Printer } from 'lucide-react'
+import { Check, Copy, Download, FileCheck2, FileDown, FileText, Printer } from 'lucide-react'
 import { StatusBadge } from '@/components/brand/status-badge'
 import { normalizeStatus, type AnalyzeResponse, type ClarificationQuestion } from '@/lib/api'
 import type { DemoSession } from '@/lib/auth-service'
@@ -87,6 +87,39 @@ export function ExportCentre({
 
   return (
     <div className="flex flex-col gap-5">
+      {/* Hero Banner */}
+      <section className="relative overflow-hidden rounded-[14px] border border-[#E4DCF7] bg-gradient-to-r from-[#F3EEFE] via-[#F7F4FE] to-[#FFFFFF] px-6 py-4 dark:border-[#342E4F] dark:from-[#211C33] dark:via-[#1C1A2B] dark:to-[#131C2E]">
+        <div className="flex items-center justify-between gap-6">
+          <div className="flex items-center gap-4">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#EAE2FD] text-[#7C3AED] dark:bg-purple-950/60 dark:text-purple-300">
+              <FileDown className="size-5" aria-hidden="true" />
+            </span>
+            <span className="h-9 w-px shrink-0 bg-[#DFD5F6] dark:bg-purple-900/60" aria-hidden="true" />
+            <div className="space-y-0.5">
+              <h2 className="text-xl font-bold tracking-tight text-[#0D1F36] dark:text-white sm:text-2xl">
+                Export your reviewed project brief
+              </h2>
+              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300 sm:text-sm">
+                Download or copy client-facing briefs and internal evidence verification reports.
+              </p>
+            </div>
+          </div>
+
+          <div className="hidden shrink-0 sm:block" aria-hidden="true">
+            <svg width="136" height="68" viewBox="0 0 136 68" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M18 68C36 42 84 36 136 44V68H18Z" fill="#EDE9FE" fillOpacity="0.85" />
+              <rect x="44" y="16" width="38" height="46" rx="5" transform="rotate(-8 44 16)" fill="#FFFFFF" stroke="#DDD6FE" strokeWidth="1.4" />
+              <rect x="64" y="10" width="38" height="46" rx="5" transform="rotate(6 64 10)" fill="#FFFFFF" stroke="#C4B5FD" strokeWidth="1.4" />
+              <rect x="70" y="20" width="22" height="3" rx="1.5" transform="rotate(6 70 20)" fill="#C4B5FD" />
+              <rect x="69" y="27" width="18" height="3" rx="1.5" transform="rotate(6 69 27)" fill="#DDD6FE" />
+              <rect x="68" y="34" width="20" height="3" rx="1.5" transform="rotate(6 68 34)" fill="#EDE9FE" />
+              <circle cx="104" cy="44" r="14" fill="#FFFFFF" stroke="#7C3AED" strokeWidth="2" />
+              <path d="M104 38V49M104 49L100 45M104 49L108 45" stroke="#7C3AED" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </div>
+        </div>
+      </section>
+
       {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div role="tablist" aria-label="Report type" className="inline-flex flex-wrap rounded-md border border-[#E2E8F0] bg-white p-0.5">
