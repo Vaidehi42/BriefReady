@@ -3,12 +3,16 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
+  ArrowLeftRight,
+  ArrowRight,
   Check,
   ChevronDown,
   ChevronRight,
   Copy,
   GitCompareArrows,
   History,
+  Info,
+  Layers,
   Loader2,
   Save,
 } from 'lucide-react'
@@ -277,33 +281,81 @@ export function ScopeChanges({
     setActiveFilter('All')
   }
 
+  const affectedAreasCount = result
+    ? result.items.filter((i) => i.classification !== 'Unchanged' && i.classification !== 'Not Mentioned in Update').length
+    : null
+  const pendingDecisionsCount = result
+    ? result.items.filter((i) => i.decision === 'Pending review').length
+    : null
+  const activeStep = !result ? 1 : pendingDecisionsCount && pendingDecisionsCount > 0 ? 3 : 4
+
+  const scrollToResults = () => {
+    const el = document.getElementById('scope-results')
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
   return (
-    <div className="space-y-5">
-      {/* A. Baseline Information */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-xs">
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-          <span><strong className="text-foreground">Project:</strong> <span className="text-muted-foreground">{projectName}</span></span>
-          <span><strong className="text-foreground">Baseline:</strong> <span className="font-mono text-muted-foreground">{baselineVersion}</span></span>
-          <span><strong className="text-foreground">Last saved:</strong> <span className="text-muted-foreground">{lastSavedAt}</span></span>
+    <div className="flex flex-col gap-4 pb-20 sm:pb-8">
+      {/* Hero Banner */}
+      <section className="relative overflow-hidden rounded-[14px] border border-[#E8DDF0] bg-gradient-to-r from-[#FDEEE4] via-[#FBF0F4] to-[#EFF1FE] px-6 py-5 dark:border-[#34304A] dark:from-[#2B1F1A] dark:via-[#231E29] dark:to-[#192138]">
+        <div className="flex items-center justify-between gap-6">
+          <div className="space-y-1.5">
+            <h2 className="text-2xl font-bold tracking-tight text-[#0D1F36] dark:text-white">
+              Scope Changes
+            </h2>
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300 sm:text-sm">
+              Analyze, compare, and decide on changes to the agreed scope.
+            </p>
+          </div>
+
+          <div className="hidden shrink-0 sm:block" aria-hidden="true">
+            <svg width="132" height="76" viewBox="0 0 132 76" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M18 32L11 27M16 40H8M19 48L13 52" stroke="#F59E0B" strokeWidth="1.8" strokeLinecap="round" />
+              <rect x="30" y="10" width="40" height="54" rx="6" transform="rotate(-6 30 10)" fill="#FFFFFF" stroke="#93C5FD" strokeWidth="1.5" />
+              <rect x="37" y="21" width="24" height="3" rx="1.5" transform="rotate(-6 37 21)" fill="#BFDBFE" />
+              <rect x="38" y="29" width="20" height="3" rx="1.5" transform="rotate(-6 38 29)" fill="#DBEAFE" />
+              <rect x="39" y="37" width="22" height="3" rx="1.5" transform="rotate(-6 39 37)" fill="#DBEAFE" />
+              <rect x="74" y="12" width="40" height="54" rx="6" transform="rotate(6 74 12)" fill="#FFFFFF" stroke="#C4B5FD" strokeWidth="1.5" />
+              <rect x="81" y="23" width="24" height="3" rx="1.5" transform="rotate(6 81 23)" fill="#DDD6FE" />
+              <rect x="80" y="31" width="20" height="3" rx="1.5" transform="rotate(6 80 31)" fill="#EDE9FE" />
+              <rect x="79" y="39" width="22" height="3" rx="1.5" transform="rotate(6 79 39)" fill="#EDE9FE" />
+              <circle cx="72" cy="39" r="13" fill="#1D4ED8" />
+              <path d="M67 36H77M77 36L74 33M77 42H67M67 42L70 45" stroke="#FFFFFF" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </div>
         </div>
-        {canPersist ? (
-          <button
-            type="button"
-            onClick={() => setHistoryOpen((o) => !o)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-accent"
-          >
-            <History className="size-3.5" aria-hidden="true" />
-            Previous comparisons ({savedHistory.length})
-          </button>
-        ) : (
-          <span className="text-[11px] text-muted-foreground">
-            Temporary session — save project to persist comparisons
+      </section>
+
+      {/* Project Meta Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--readiness-border)] bg-[var(--readiness-surface)] px-4 py-3 text-xs shadow-xs">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 divide-x divide-[var(--readiness-border)]">
+          <span>
+            <strong className="font-semibold text-foreground">Project:</strong>{' '}
+            <span className="text-muted-foreground">{projectName}</span>
           </span>
-        )}
+          <span className="pl-4">
+            <strong className="font-semibold text-foreground">Baseline:</strong>{' '}
+            <span className="font-mono text-muted-foreground">{baselineVersion}</span>
+          </span>
+          <span className="pl-4">
+            <strong className="font-semibold text-foreground">Last saved:</strong>{' '}
+            <span className="text-muted-foreground">{lastSavedAt}</span>
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => canPersist && setHistoryOpen((o) => !o)}
+          disabled={!canPersist}
+          title={canPersist ? undefined : 'Temporary session, save project to persist comparisons'}
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--readiness-border)] bg-[var(--readiness-surface)] px-3 text-xs font-medium text-foreground transition hover:bg-accent disabled:cursor-not-allowed disabled:opacity-55"
+        >
+          <History className="size-3.5" aria-hidden="true" />
+          Previous comparisons ({savedHistory.length})
+        </button>
       </div>
 
       {historyOpen && savedHistory.length > 0 && (
-        <div className="rounded-xl border border-border bg-card p-4">
+        <div className="rounded-xl border border-[var(--readiness-border)] bg-[var(--readiness-surface)] p-4 shadow-xs">
           <p className="mb-2 text-xs font-semibold text-foreground">Saved Scope Comparisons</p>
           <div className="space-y-2">
             {savedHistory.map((item) => (
@@ -318,7 +370,7 @@ export function ScopeChanges({
                 <button
                   type="button"
                   onClick={() => reopenComparison(item)}
-                  className="shrink-0 rounded-md bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground hover:opacity-90"
+                  className="shrink-0 rounded-md bg-[#1D4ED8] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#1E40AF]"
                 >
                   Open
                 </button>
@@ -328,48 +380,120 @@ export function ScopeChanges({
         </div>
       )}
 
-      {/* B. New Client Request Input */}
-      <form onSubmit={runComparison} className="rounded-xl border border-border bg-card p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-semibold text-foreground">Compare updated client request</h2>
-            <p className="text-xs text-muted-foreground">
-              {updateMode === 'incremental'
-                ? 'Incremental Update: Client is requesting specific changes to the existing scope.'
-                : 'Replacement Brief: Client supplied a revised description. Omission alone is never treated as removal.'}
+      {/* Scope Change Request Info Banner */}
+      <section className="flex items-start gap-3 rounded-xl border border-blue-200/80 bg-blue-50/75 px-4 py-3.5 dark:border-blue-900/50 dark:bg-blue-950/30">
+        <Info className="mt-0.5 size-4.5 shrink-0 text-[#1D4ED8] dark:text-blue-400" aria-hidden="true" />
+        <div className="space-y-0.5">
+          <h3 className="text-xs font-bold text-[#1D4ED8] dark:text-blue-300">Scope change request</h3>
+          <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+            {updateMode === 'incremental'
+              ? 'Incremental update: Client is requesting specific changes to the existing scope. Review the changes, assess the impact, and decide whether to accept.'
+              : 'Replacement brief: Client supplied a revised description. Omission alone is never treated as removal.'}
+          </p>
+        </div>
+      </section>
+
+      {/* Three Summary Cards */}
+      <section className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
+        <div className="flex items-center gap-3.5 rounded-xl border border-[var(--readiness-border)] bg-[var(--readiness-surface)] p-4 shadow-xs">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400">
+            <ArrowLeftRight className="size-4.5" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-foreground">
+              {updateMode === 'incremental' ? 'Incremental update' : 'Replacement brief'}
             </p>
-          </div>
-          <div className="inline-flex rounded-lg border border-border bg-background p-0.5 text-xs">
-            <button
-              type="button"
-              onClick={() => setUpdateMode('incremental')}
-              className={cn(
-                'rounded-md px-3 py-1 font-medium transition',
-                updateMode === 'incremental' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
-              )}
-            >
-              Incremental Update
-            </button>
-            <button
-              type="button"
-              onClick={() => setUpdateMode('replacement')}
-              className={cn(
-                'rounded-md px-3 py-1 font-medium transition',
-                updateMode === 'replacement' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
-              )}
-            >
-              Replacement Brief
-            </button>
+            <p className="text-xs text-muted-foreground">Type of change</p>
           </div>
         </div>
 
-        <textarea
-          value={updateText}
-          onChange={(e) => setUpdateText(e.target.value)}
-          rows={4}
-          placeholder="Paste the client's follow-up message or revised brief..."
-          className="w-full rounded-lg border border-border bg-background p-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
-        />
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--readiness-border)] bg-[var(--readiness-surface)] p-4 shadow-xs">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[#1D4ED8] dark:bg-blue-950/50 dark:text-blue-400">
+              <Layers className="size-4.5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xl font-bold leading-tight text-foreground tabular-nums">
+                {affectedAreasCount ?? '—'}
+              </p>
+              <p className="text-xs text-muted-foreground">Affected areas</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={scrollToResults}
+            disabled={!result}
+            className="h-8 shrink-0 rounded-lg border border-[var(--readiness-border)] bg-[var(--readiness-surface)] px-3 text-xs font-medium text-foreground transition hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            View details
+          </button>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--readiness-border)] bg-[var(--readiness-surface)] p-4 shadow-xs">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400">
+              <AlertTriangle className="size-4.5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-foreground">
+                {pendingDecisionsCount === 0 ? 'All decisions recorded' : 'Decision needed'}
+              </p>
+              <p className="truncate text-xs text-muted-foreground">
+                {pendingDecisionsCount === 0 ? 'Review completed' : 'Review changes and record the outcome'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={scrollToResults}
+            disabled={!result}
+            aria-label="Go to decision controls"
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg border border-[var(--readiness-border)] bg-[var(--readiness-surface)] text-foreground transition hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <ArrowRight className="size-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      </section>
+
+      {/* Two-Column Lower Section */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <form onSubmit={runComparison} className="flex flex-col justify-between gap-4 rounded-xl border border-[var(--readiness-border)] bg-[var(--readiness-surface)] p-5 shadow-xs">
+          <div className="space-y-3">
+            <h3 className="text-sm font-bold text-foreground">Scope change details</h3>
+            <div className="inline-flex rounded-lg border border-[var(--readiness-border)] bg-background p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setUpdateMode('incremental')}
+                className={cn(
+                  'rounded-md px-3 py-1.5 font-medium transition',
+                  updateMode === 'incremental'
+                    ? 'bg-[#1D4ED8] text-white shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                Incremental Update
+              </button>
+              <button
+                type="button"
+                onClick={() => setUpdateMode('replacement')}
+                className={cn(
+                  'rounded-md px-3 py-1.5 font-medium transition',
+                  updateMode === 'replacement'
+                    ? 'bg-[#1D4ED8] text-white shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                Replacement Brief
+              </button>
+            </div>
+            <textarea
+              value={updateText}
+              onChange={(e) => setUpdateText(e.target.value)}
+              rows={5}
+              placeholder="Paste the client's follow-up message or revised brief..."
+              className="min-h-[140px] w-full resize-y rounded-lg border border-[var(--readiness-border)] bg-muted/40 p-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-[#1D4ED8] focus:bg-background focus:outline-none"
+            />
+          </div>
 
         {error && <p className="text-xs font-medium text-rose-600 dark:text-rose-400">{error}</p>}
         {saveMessage && <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">{saveMessage}</p>}
@@ -419,9 +543,60 @@ export function ScopeChanges({
         </div>
       </form>
 
+        {/* Right Card: Review & decision */}
+        <section className="rounded-xl border border-[var(--readiness-border)] bg-[var(--readiness-surface)] p-5 shadow-xs">
+          <h3 className="mb-4 text-sm font-bold text-foreground">Review &amp; decision</h3>
+          <ol className="relative space-y-4 before:absolute before:bottom-4 before:left-3 before:top-4 before:w-px before:bg-[var(--readiness-border)]">
+            {[
+              {
+                num: 1,
+                title: 'Analyze the proposed changes',
+                desc: 'Compare with the baseline and identify what has changed.',
+              },
+              {
+                num: 2,
+                title: 'Assess the impact',
+                desc: 'Understand the effect on deliverables, timeline, and effort.',
+              },
+              {
+                num: 3,
+                title: 'Record the decision',
+                desc: 'Accept, request revisions, or reject the changes with a note.',
+              },
+              {
+                num: 4,
+                title: 'Update the project scope',
+                desc: 'If accepted, reflect the changes in the project brief and related sections.',
+              },
+            ].map((step) => {
+              const isActive = activeStep === step.num
+              const isDone = activeStep > step.num
+              return (
+                <li key={step.num} className="relative flex items-start gap-3.5 pl-0.5">
+                  <span
+                    className={cn(
+                      'relative z-10 flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
+                      isActive || isDone
+                        ? 'bg-[#1D4ED8] text-white'
+                        : 'border border-[var(--readiness-border)] bg-[var(--readiness-surface)] text-muted-foreground',
+                    )}
+                  >
+                    {step.num}
+                  </span>
+                  <div className="min-w-0 pt-0.5">
+                    <p className="text-xs font-semibold text-foreground">{step.title}</p>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">{step.desc}</p>
+                  </div>
+                </li>
+              )
+            })}
+          </ol>
+        </section>
+      </div>
+
       {/* C. Scope Impact Summary */}
       {result && (
-        <>
+        <div id="scope-results" className="space-y-4">
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-7">
             <div className="rounded-lg border border-border bg-card p-3">
               <p className="text-[11px] text-muted-foreground">Total compared</p>
@@ -559,7 +734,7 @@ export function ScopeChanges({
               </tbody>
             </table>
           </div>
-        </>
+        </div>
       )}
     </div>
   )
