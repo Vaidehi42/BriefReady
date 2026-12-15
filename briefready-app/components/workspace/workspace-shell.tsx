@@ -11,6 +11,7 @@ import {
   ChevronUp,
   ClipboardCheck,
   Columns2,
+  CircleHelp,
   Download,
   FileText,
   FolderKanban,
@@ -28,12 +29,14 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  Share2,
   Settings,
   ShieldAlert,
   Sliders,
   Sun,
   Trash2,
   User,
+  Zap,
   X,
 } from 'lucide-react'
 import { Logo } from '@/components/brand/logo'
@@ -100,7 +103,6 @@ import { STATUS_META, STATUS_ORDER } from '@/lib/status'
 import { cn } from '@/lib/utils'
 import { BriefAssist } from './brief-assist'
 import { CommunicationStudio } from './communication-studio'
-import { Contradictions } from './contradictions'
 import { Deliverables } from './deliverables'
 import { EvidenceVerification } from './evidence-verification'
 import { ExportCentre } from './export-centre'
@@ -228,6 +230,7 @@ function projectVersionToEvent(
 const INSPECTOR_ALLOWED_TABS = new Set<WorkflowTab>([
   'overview',
   'requirements',
+  'deliverables',
   'verification',
   'questions',
   'brief',
@@ -248,7 +251,7 @@ const TAB_META: Record<WorkflowTab, { title: string; subtitle: string }> = {
   },
   requirements: {
     title: 'Requirement review',
-    subtitle: 'Inspect every extracted requirement, supporting quotation, and detected contradiction.',
+    subtitle: 'Inspect every extracted requirement, supporting quotation, contradictions, and missing information.',
   },
   evidence: {
     title: 'Evidence & verification',
@@ -432,6 +435,7 @@ export function WorkspaceShell() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [sourceOpen, setSourceOpen] = useState(false)
+  const [evidenceSourceOpen, setEvidenceSourceOpen] = useState(true)
   const [assistOpen, setAssistOpen] = useState(false)
   const [assistPrompt, setAssistPrompt] = useState<string | null>(null)
   const [isEditingRequest, setIsEditingRequest] = useState(false)
@@ -826,7 +830,7 @@ export function WorkspaceShell() {
   }, [analysis, deliverables, privateSession, reviewId, session.isDemo])
 
   useEffect(() => {
-    if (tab !== 'history' || !projectMeta) return
+    if (!projectMeta) return
     if (session.isDemo || projectMeta.id === 'sample-demo') {
       setVersionEvents(listProjectActivity(projectMeta.id))
       return
@@ -843,7 +847,7 @@ export function WorkspaceShell() {
     return () => {
       active = false
     }
-  }, [tab, projectMeta?.id, session.isDemo])
+  }, [projectMeta?.id, session.isDemo])
 
   useEffect(() => {
     if (
@@ -1212,6 +1216,20 @@ export function WorkspaceShell() {
       inspectorSourceRef.current?.querySelector(`[data-ref="${id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     })
   }, [])
+
+  const selectContradiction = useCallback((id: string) => {
+    const sourceRef = `contra:${id}:a`
+    setSelectedReqId(sourceRef)
+    setSourceOpen(true)
+    setIsEditingRequest(false)
+    requestAnimationFrame(() => {
+      inspectorSourceRef.current?.querySelector(`[data-ref="${sourceRef}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    })
+  }, [])
+
+  useEffect(() => {
+    if (tab === 'requirements') setSourceOpen(true)
+  }, [tab])
 
   const inspectorSegments = useMemo(() => {
     if (!analysis) return []
@@ -1815,7 +1833,7 @@ export function WorkspaceShell() {
 
       {/* Main Content + Header */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-2.5 md:px-6">
+        <header className={cn('sticky top-0 z-20 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-1 md:px-6 dark:bg-card', ['overview', 'requirements', 'evidence', 'deliverables', 'brief', 'questions', 'client-collaboration'].includes(tab) ? 'bg-[#EAF2FF]' : 'bg-card')}>
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -1826,40 +1844,53 @@ export function WorkspaceShell() {
               <Menu className="size-4" aria-hidden="true" />
             </button>
             <div className="min-w-0">
-              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <span className="truncate max-w-[200px] sm:max-w-xs">{projectMeta?.name || 'BriefReady'}</span>
-                <span aria-hidden="true">/</span>
-                <span className="text-foreground">{TAB_META[tab].title}</span>
-              </p>
-              <h1 className="truncate text-lg font-semibold tracking-tight text-foreground">{TAB_META[tab].title}</h1>
+              {tab === 'overview' ? (
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <span>Projects</span><span aria-hidden="true">›</span><span className="max-w-[240px] truncate text-foreground">{projectMeta?.name || 'BriefReady'}</span>
+                </p>
+              ) : tab !== 'requirements' && tab !== 'evidence' && tab !== 'deliverables' && tab !== 'brief' && tab !== 'questions' && tab !== 'client-collaboration' ? (
+                <>
+                  <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <span className="max-w-[200px] truncate sm:max-w-xs">{projectMeta?.name || 'BriefReady'}</span>
+                    <span aria-hidden="true">/</span>
+                    <span className="text-foreground">{TAB_META[tab].title}</span>
+                  </p>
+                  <h1 className="truncate text-lg font-semibold tracking-tight text-foreground">{TAB_META[tab].title}</h1>
+                </>
+              ) : null}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 lg:flex-nowrap">
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-              title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="inline-flex size-8 items-center justify-center rounded-md border border-border bg-card text-foreground hover:bg-accent"
-            >
-              {darkMode ? <Sun className="size-3.5" aria-hidden="true" /> : <Moon className="size-3.5" aria-hidden="true" />}
-            </button>
-            {!session.isDemo && projectMeta?.id && projectMeta.id !== 'sample-demo' && saveStatus !== 'idle' && (
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5 lg:flex-nowrap">
+            <div role="group" aria-label="Color theme" className="inline-flex h-9 items-center gap-0.5 rounded-lg border border-[#D6E4F5] bg-white p-0.5 shadow-[0_1px_3px_rgba(15,23,42,0.035)] dark:border-white/10 dark:bg-background">
+              <button type="button" onClick={() => darkMode && toggleTheme()} aria-pressed={!darkMode} aria-label="Light mode" title="Light mode" className={cn('inline-flex size-7 items-center justify-center rounded-md transition-colors', !darkMode ? 'bg-[#EAF2FF] text-[#174B88] dark:bg-white/10 dark:text-blue-200' : 'text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/5')}>
+                <Sun className="size-3.5" aria-hidden="true" />
+              </button>
+              <button type="button" onClick={() => !darkMode && toggleTheme()} aria-pressed={darkMode} aria-label="Dark mode" title="Dark mode" className={cn('inline-flex size-7 items-center justify-center rounded-md transition-colors', darkMode ? 'bg-[#0D1F36] text-white dark:bg-blue-500/20 dark:text-blue-100' : 'text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/5')}>
+                <Moon className="size-3.5" aria-hidden="true" />
+              </button>
+            </div>
+            {analysis && ((tab === 'requirements' || tab === 'evidence' || tab === 'deliverables' || tab === 'brief') || (!session.isDemo && projectMeta?.id && projectMeta.id !== 'sample-demo' && saveStatus !== 'idle')) && (
               <span
-                className={`inline-flex h-8 shrink-0 items-center rounded-md border px-2 text-[11px] font-medium ${
+                role="status"
+                className={cn(
+                  'inline-flex h-9 shrink-0 items-center border px-2 text-[11px] font-medium',
+                  tab === 'requirements' ? 'gap-1.5 rounded-md px-2.5 font-semibold' : 'rounded-md',
                   saveStatus === 'error'
-                    ? 'border-destructive/40 bg-destructive/10 text-destructive'
+                    ? tab === 'requirements' ? 'border-destructive/40 bg-destructive/10 text-destructive' : 'border-destructive/40 bg-destructive/10 text-destructive'
                     : saveStatus === 'saving'
                       ? 'border-border bg-muted text-muted-foreground'
-                      : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                }`}
+                      : saveStatus === 'unsaved'
+                        ? tab === 'requirements' ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                        : tab === 'requirements' ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+                )}
                 title={lastSaveError ?? undefined}
               >
-                {saveStatus === 'saving' ? 'Saving...' : saveStatus === 'saved' ? 'Saved' : 'Save failed'}
+                {tab === 'requirements' && <CheckCircle2 className="size-3.5" aria-hidden="true" />}
+                {saveStatus === 'saving' ? 'Saving...' : saveStatus === 'unsaved' ? 'Unsaved' : saveStatus === 'error' ? 'Save failed' : 'Saved'}
               </span>
             )}
-            {analysis && (
+            {analysis && tab !== 'overview' && tab !== 'requirements' && tab !== 'evidence' && tab !== 'deliverables' && tab !== 'brief' && tab !== 'questions' && tab !== 'client-collaboration' && (
               <button
                 type="button"
                 onClick={() => setShareModalOpen(true)}
@@ -1870,7 +1901,7 @@ export function WorkspaceShell() {
             )}
             <Link
               href="/"
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground hover:bg-accent"
+              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[#D6E4F5] bg-white px-2.5 text-xs font-medium text-foreground shadow-[0_1px_3px_rgba(15,23,42,0.035)] hover:bg-[#F7FAFF] dark:border-white/10 dark:bg-card dark:hover:bg-accent"
             >
               <ArrowLeft className="size-3.5" aria-hidden="true" />
               Back to site
@@ -1882,20 +1913,20 @@ export function WorkspaceShell() {
               id="analysis-mode"
               value={mode}
               onChange={(e) => setMode(e.target.value as AnalysisMode)}
-              className="h-8 rounded-md border border-border bg-input px-2.5 text-xs font-medium text-foreground focus:border-[#3B5BDB] focus:outline-none"
+              className="h-9 rounded-md border border-[#D6E4F5] bg-white px-2.5 text-xs font-medium text-foreground shadow-[0_1px_3px_rgba(15,23,42,0.035)] focus:border-[#3B5BDB] focus:outline-none dark:border-white/10 dark:bg-input"
             >
               <option value="deterministic">Offline Analysis (Deterministic)</option>
               <option value="ai">Smart Analysis (AI-Assisted, Gemini)</option>
             </select>
 
-            {INSPECTOR_ALLOWED_TABS.has(tab) && (
+            {(INSPECTOR_ALLOWED_TABS.has(tab) || tab === 'evidence') && (
               <button
                 type="button"
-                onClick={() => setSourceOpen((o) => !o)}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground hover:bg-accent"
+                onClick={() => tab === 'evidence' ? setEvidenceSourceOpen((o) => !o) : setSourceOpen((o) => !o)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[#D6E4F5] bg-white px-2.5 text-xs font-medium text-foreground shadow-[0_1px_3px_rgba(15,23,42,0.035)] hover:bg-[#F7FAFF] dark:border-white/10 dark:bg-card dark:hover:bg-accent"
               >
-                {sourceOpen ? <PanelLeftClose className="size-3.5 rotate-180" aria-hidden="true" /> : <PanelLeftOpen className="size-3.5 rotate-180" aria-hidden="true" />}
-                <span>{sourceOpen ? 'Hide inspector' : 'Show inspector'}</span>
+                {(tab === 'evidence' ? evidenceSourceOpen : sourceOpen) ? <PanelLeftClose className="size-3.5 rotate-180" aria-hidden="true" /> : <PanelLeftOpen className="size-3.5 rotate-180" aria-hidden="true" />}
+                <span>{(tab === 'evidence' ? evidenceSourceOpen : sourceOpen) ? 'Hide inspector' : 'Show inspector'}</span>
               </button>
             )}
           </div>
@@ -1919,10 +1950,52 @@ export function WorkspaceShell() {
           </div>
         )}
 
-        <div className="flex flex-1 flex-col gap-5 p-4 md:p-6 lg:flex-row lg:items-start">
+        <div className={cn(
+          'flex flex-1 flex-col gap-5 px-4 pb-4 pt-2 md:px-6 md:pb-6 md:pt-2',
+            tab === 'requirements'
+            ? sourceOpen
+              ? 'gap-3 bg-[#EAF2FF] dark:bg-background lg:grid lg:grid-cols-[minmax(0,1.62fr)_minmax(320px,1fr)] lg:items-start'
+              : 'gap-3 bg-[#EAF2FF] dark:bg-background lg:grid lg:grid-cols-1 lg:items-start'
+            : ['overview', 'evidence', 'deliverables', 'brief', 'questions', 'client-collaboration'].includes(tab)
+              ? 'bg-[#EAF2FF] dark:bg-background lg:flex-row lg:items-start lg:gap-5'
+              : 'lg:flex-row lg:items-start lg:gap-5',
+        )}>
+          {tab === 'requirements' && (
+            <section aria-labelledby="requirement-review-banner-title" className="relative isolate col-span-full overflow-hidden rounded-[14px] border border-[#174B88] bg-[linear-gradient(112deg,#051A3B_0%,#0A2D5D_43%,#14539A_75%,#0649F5_125%)] px-4 py-4 text-white shadow-[0_8px_22px_rgba(5,26,59,0.18)] sm:px-6 sm:py-[18px]">
+              <svg aria-hidden="true" viewBox="0 0 900 200" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 -z-10 h-full w-full opacity-90">
+                <path d="M345 202C518 184 618 148 715 96c72-39 121-86 185-102v210H345Z" fill="#0A3B78" fillOpacity=".42" />
+                <path d="M424 205c141-27 227-74 310-127 68-43 108-75 166-89" fill="none" stroke="#2B75CE" strokeOpacity=".42" strokeWidth="2" />
+                <path d="M526 204c114-35 186-80 262-134 46-33 82-60 121-74" fill="none" stroke="#4D91E4" strokeOpacity=".26" strokeWidth="1.2" />
+                <path d="M640 204c82-38 142-85 208-137 27-21 45-36 61-48" fill="none" stroke="#75A9E9" strokeOpacity=".2" strokeWidth="1" />
+              </svg>
+              <div className="relative flex min-h-[76px] flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                <div className="min-w-0">
+                  <nav aria-label="Breadcrumb" className="mb-2 flex flex-wrap items-center gap-2 text-[11px] font-medium text-blue-100/85 sm:text-[12px]">
+                    <span>Projects</span><ChevronUp className="size-3 rotate-90" aria-hidden="true" />
+                    <span className="max-w-[240px] truncate underline decoration-white/35 underline-offset-2">{projectMeta?.name || analysis?.brief?.title || 'Current project'}</span><ChevronUp className="size-3 rotate-90" aria-hidden="true" />
+                    <span className="text-white">Requirement review</span>
+                  </nav>
+                  <h1 id="requirement-review-banner-title" className="text-[28px] font-bold leading-none tracking-[-0.035em] sm:text-[30px]">Requirement review</h1>
+                  <p className="mt-2 max-w-3xl text-[13px] leading-snug text-blue-50/90 sm:text-[14px]">Inspect every extracted requirement, supporting evidence, contradictions, and missing information.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShareModalOpen(true)}
+                  className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-blue-300/20 bg-[#0649F5] px-4 text-[13px] font-semibold text-white shadow-[0_4px_12px_rgba(3,17,50,0.24)] transition hover:bg-[#1558FF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                >
+                  <Share2 className="size-4" aria-hidden="true" /> Share with Client
+                </button>
+              </div>
+            </section>
+          )}
+          {tab === 'requirements' && (session.isDemo || !isSupabaseConfigured()) && (
+            <div className="col-span-full rounded-lg border border-[#DCE5F2] bg-white/75 px-3.5 py-2 text-[11px] font-medium text-[#607791] dark:border-white/10 dark:bg-white/[0.025] dark:text-slate-400">
+              Local Demo Mode — Changes are saved on this device only and will not sync across devices.
+            </div>
+          )}
           {/* Centre Region — Main Workspace */}
-          <main className="flex min-w-0 flex-1 flex-col gap-5">
-            {(session.isDemo || !isSupabaseConfigured()) && (
+          <main className={cn('flex min-w-0 flex-1 flex-col', tab === 'requirements' ? 'gap-3' : 'gap-5')}>
+            {tab !== 'requirements' && tab !== 'evidence' && tab !== 'deliverables' && tab !== 'brief' && tab !== 'questions' && tab !== 'client-collaboration' && (session.isDemo || !isSupabaseConfigured()) && (
               <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs font-medium text-amber-800 dark:text-amber-200">
                 Local Demo Mode — Your changes are saved on this device only and will not sync across devices.
               </div>
@@ -1941,7 +2014,7 @@ export function WorkspaceShell() {
               </div>
             ) : (
               <>
-                {tab !== 'overview' && tab !== 'new-analysis' && (
+                {tab !== 'overview' && tab !== 'new-analysis' && tab !== 'requirements' && tab !== 'evidence' && tab !== 'deliverables' && tab !== 'brief' && tab !== 'questions' && tab !== 'client-collaboration' && (
                   <div className="border-b border-border pb-3">
                     <h2 className="text-[22px] font-semibold tracking-tight text-foreground">{TAB_META[tab].title}</h2>
                     <p className="mt-0.5 text-sm text-muted-foreground">{TAB_META[tab].subtitle}</p>
@@ -2029,6 +2102,8 @@ export function WorkspaceShell() {
                     analysis={analysis}
                     projectMeta={projectMeta}
                     industryOptions={industryOptions}
+                    readiness={readiness}
+                    resolvedContradictions={resolvedContradictions}
                     reanalyzing={analyzing}
                     reanalysisError={reanalysisError}
                     onReanalyzeIndustry={handleIndustryReanalysis}
@@ -2039,32 +2114,31 @@ export function WorkspaceShell() {
                       )
                     }}
                     deliverables={deliverables}
-                    clarificationLog={clarificationLog}
+                    activityEvents={versionEvents}
+                    onShare={() => setShareModalOpen(true)}
+                    onSelectRequirement={(id) => {
+                      selectRequirement(id)
+                      selectTab('requirements')
+                    }}
+                    onSelectContradiction={(id) => {
+                      setSelectedReqId(id)
+                      selectTab('requirements')
+                    }}
                     onNavigate={selectTab}
                   />
                 )}
 
                 {tab === 'requirements' && (
-                  <div className="flex flex-col gap-6">
+                  <div className="flex min-w-0 flex-col gap-3">
                     <RequirementReview
                       items={analysis.items}
                       contradictions={analysis.contradictions}
                       selectedId={selectedReqId}
+                      resolved={resolvedContradictions}
                       onSelect={selectRequirement}
-                      onSelectContradiction={selectRequirement}
+                      onSelectContradiction={selectContradiction}
+                      onToggleResolved={(id) => setResolvedContradictions((prev) => ({ ...prev, [id]: !prev[id] }))}
                     />
-                    {analysis.contradictions.length > 0 && (
-                      <section className="flex flex-col gap-3">
-                        <h2 className="text-base font-semibold text-foreground">Detected contradictions</h2>
-                        <Contradictions
-                          contradictions={analysis.contradictions}
-                          resolved={resolvedContradictions}
-                          onToggleResolved={(id) =>
-                            setResolvedContradictions((prev) => ({ ...prev, [id]: !prev[id] }))
-                          }
-                        />
-                      </section>
-                    )}
                   </div>
                 )}
 
@@ -2072,11 +2146,16 @@ export function WorkspaceShell() {
                   <EvidenceVerification
                     analysis={analysis}
                     resolvedContradictions={resolvedContradictions}
+                    projectName={projectMeta?.name || analysis.brief?.title || 'Current project'}
+                    sourceOpen={evidenceSourceOpen}
+                    onShare={() => setShareModalOpen(true)}
                   />
                 )}
 
                 {tab === 'questions' && (
                   <Questions
+                    projectName={projectMeta?.name || analysis.brief?.title || 'Current project'}
+                    onShare={() => setShareModalOpen(true)}
                     questions={analysis.questions}
                     selectedIds={selectedQuestionIds}
                     onToggleSelect={(id) =>
@@ -2131,6 +2210,8 @@ export function WorkspaceShell() {
                     brief={analysis.brief}
                     originalBrief={originalBrief}
                     items={analysis.items}
+                    projectName={projectMeta?.name || analysis.brief?.title || 'Current project'}
+                    onShare={() => setShareModalOpen(true)}
                     onChangeBrief={(nextBrief) =>
                       setAnalysis((prev) => (prev ? { ...prev, brief: nextBrief } : prev))
                     }
@@ -2138,7 +2219,12 @@ export function WorkspaceShell() {
                 )}
 
                 {tab === 'deliverables' && (
-                  <Deliverables deliverables={deliverables} onChange={setDeliverables} />
+                  <Deliverables
+                    deliverables={deliverables}
+                    onChange={setDeliverables}
+                    projectName={projectMeta?.name || analysis.brief?.title || 'Current project'}
+                    onShare={() => setShareModalOpen(true)}
+                  />
                 )}
 
                 {tab === 'readiness' && readiness && (
@@ -2157,6 +2243,7 @@ export function WorkspaceShell() {
                   <ClientCollaboration
                     projectId={projectMeta?.id ?? null}
                     projectName={projectMeta?.name ?? 'Active Project'}
+                    onShare={() => setShareModalOpen(true)}
                     isDemo={Boolean(session.isDemo)}
                     focusedResponseId={focusedResponseId}
                     onNavigateToQuestions={(questionId) => {
@@ -2340,15 +2427,28 @@ export function WorkspaceShell() {
 
           {/* Right Region — Contextual Inspector */}
           {INSPECTOR_ALLOWED_TABS.has(tab) && sourceOpen && (
-            <aside aria-label="Contextual inspector" className="flex w-full shrink-0 flex-col gap-4 lg:sticky lg:top-[4.25rem] lg:w-[360px]">
+            <aside aria-label="Contextual inspector" className={cn(
+              'flex w-full shrink-0 flex-col',
+              tab === 'requirements' ? 'min-w-0 gap-3 lg:sticky lg:top-[4.25rem] lg:w-full' : 'gap-4 lg:sticky lg:top-[4.25rem] lg:w-[360px]',
+            )}>
               {analysis && !isEditingRequest ? (
-                <div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
+                <div className={cn(
+                  tab === 'requirements'
+                    ? 'flex min-w-0 flex-col gap-2.5 rounded-[14px] border border-[#DCE5F2] bg-card p-4 shadow-[0_3px_12px_rgba(13,31,54,0.055)] dark:border-white/10'
+                    : 'flex flex-col gap-3 rounded-lg border border-border bg-card p-4',
+                )}>
                   <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
-                    <span className="text-xs font-semibold text-foreground">Original client request</span>
+                    {tab === 'requirements' ? (
+                      <span className="flex items-center gap-2 text-[14px] font-semibold tracking-[-0.015em] text-[#0D1F36] dark:text-white"><FileText className="size-4 text-[#476A93] dark:text-blue-200" aria-hidden="true" />Original client request</span>
+                    ) : <span className="text-xs font-semibold text-foreground">Original client request</span>}
                     <button
                       type="button"
                       onClick={() => setIsEditingRequest(true)}
-                      className="inline-flex h-7 items-center gap-1 rounded border border-border bg-secondary px-2 text-[11px] font-medium text-foreground hover:bg-accent"
+                      className={cn(
+                        tab === 'requirements'
+                          ? 'inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#DCE5F0] bg-white px-2.5 text-[11px] font-semibold text-[#254362] shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition hover:bg-[#F6F9FC] dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10'
+                          : 'inline-flex h-7 items-center gap-1 rounded border border-border bg-secondary px-2 text-[11px] font-medium text-foreground hover:bg-accent',
+                      )}
                     >
                       <Pencil className="size-3" aria-hidden="true" />
                       Edit request
@@ -2356,7 +2456,11 @@ export function WorkspaceShell() {
                   </div>
 
                   {/* Compact status legend */}
-                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
+                  <div className={cn(
+                    tab === 'requirements'
+                      ? 'flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[10px] font-medium text-[#62758C] dark:text-slate-400'
+                      : 'flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground',
+                  )}>
                     <span className="inline-flex items-center gap-1.5">
                       <span className="h-2.5 w-3.5 rounded-[2px] bg-[#A7E8AC]" aria-hidden="true" />
                       Confirmed
@@ -2378,7 +2482,11 @@ export function WorkspaceShell() {
                   {/* Read-only highlighted source document */}
                   <div
                     ref={inspectorSourceRef}
-                    className="max-h-[46svh] overflow-y-auto rounded-md border border-border bg-input p-4 text-[13px] leading-8 text-foreground"
+                    className={cn(
+                      tab === 'requirements'
+                        ? 'requirement-review-scrollbar max-h-[44svh] min-h-[250px] overflow-y-auto rounded-lg border border-border bg-input p-3.5 text-[14px] leading-[1.65] text-foreground'
+                        : 'max-h-[46svh] overflow-y-auto rounded-md border border-border bg-input p-4 text-[13px] leading-8 text-foreground',
+                    )}
                   >
                     <p className="whitespace-pre-wrap">
                       {inspectorSegments.map((seg, idx) => {
@@ -2397,11 +2505,13 @@ export function WorkspaceShell() {
                             type="button"
                             data-ref={seg.refId}
                             onClick={() => {
-                              if (!isContra) {
-                                setSelectedReqId(seg.refId!)
-                                if (tab !== 'requirements' && tab !== 'evidence') {
-                                  setTab('requirements')
-                                }
+                              if (isContra) {
+                                if (tab === 'requirements') setSelectedReqId(seg.refId!)
+                                return
+                              }
+                              setSelectedReqId(seg.refId!)
+                              if (tab !== 'requirements' && tab !== 'evidence') {
+                                setTab('requirements')
                               }
                             }}
                             className={cn(
@@ -2500,11 +2610,31 @@ export function WorkspaceShell() {
                 </form>
               )}
 
+              {analysis && tab === 'requirements' && (
+                <section aria-labelledby="context-summary-heading" className="order-3 rounded-[14px] border border-[#DCE5F2] bg-white p-4 shadow-[0_3px_12px_rgba(13,31,54,0.05)] dark:border-white/10 dark:bg-card">
+                  <h2 id="context-summary-heading" className="flex items-center gap-2 text-[15px] font-semibold tracking-[-0.02em] text-[#0D1F36] dark:text-white"><Columns2 className="size-4 text-[#456A95] dark:text-blue-200" aria-hidden="true" />Context summary</h2>
+                  <dl className="mt-2.5 divide-y divide-[#E8EDF4] dark:divide-white/10">
+                    <div className="flex items-center justify-between gap-3 py-2 first:pt-1.5">
+                      <dt className="flex items-center gap-2.5 text-[12px] font-medium text-[#344B66] dark:text-slate-200"><span className="flex size-6 items-center justify-center rounded-md bg-emerald-50 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300"><CheckCircle2 className="size-3.5" aria-hidden="true" /></span>Confirmed</dt>
+                      <dd className="font-mono text-[14px] font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">{analysis.items.filter((item) => item.status === 'Confirmed').length}</dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 py-2">
+                      <dt className="flex items-center gap-2.5 text-[12px] font-medium text-[#344B66] dark:text-slate-200"><span className="flex size-6 items-center justify-center rounded-md bg-amber-50 text-amber-700 dark:bg-amber-400/10 dark:text-amber-300"><CircleHelp className="size-3.5" aria-hidden="true" /></span>Unclear / Missing</dt>
+                      <dd className="font-mono text-[14px] font-semibold tabular-nums text-amber-700 dark:text-amber-300">{unresolvedCount}</dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 py-2 last:pb-0">
+                      <dt className="flex items-center gap-2.5 text-[12px] font-medium text-[#344B66] dark:text-slate-200"><span className="flex size-6 items-center justify-center rounded-md bg-purple-50 text-purple-700 dark:bg-purple-400/10 dark:text-purple-300"><Zap className="size-3.5" aria-hidden="true" /></span>Contradictions</dt>
+                      <dd className="font-mono text-[14px] font-semibold tabular-nums text-purple-700 dark:text-purple-300">{analysis.contradictions.length}</dd>
+                    </div>
+                  </dl>
+                </section>
+              )}
+
               {analysis && selectedReqId && (() => {
                 const sel = analysis.items.find((i) => i.id === selectedReqId)
                 if (!sel) return null
                 return (
-                  <div className="rounded-lg border border-border bg-card p-4 text-xs">
+                  <div className={cn('rounded-lg border border-border bg-card p-4 text-xs', tab === 'requirements' && 'order-2 rounded-[14px] border-[#DCE5F2] bg-white text-[#172B46] shadow-[0_3px_12px_rgba(13,31,54,0.05)] dark:border-white/10 dark:bg-card dark:text-foreground')}>
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-[11px] text-muted-foreground">{sel.id} · {sel.category}</span>
                       <span className="rounded bg-[#DBEAFE] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#1D4ED8]">{sel.status}</span>
@@ -2530,27 +2660,27 @@ export function WorkspaceShell() {
                 )
               })()}
 
-            {analysis && (
-                <div className="rounded-lg border border-border bg-card p-4 text-xs">
-                  <p className="font-semibold text-foreground">Context summary</p>
-                  <dl className="mt-2 space-y-1.5 text-muted-foreground">
-                    <div className="flex justify-between">
-                      <dt>Confirmed</dt>
-                      <dd className="font-mono font-medium text-[#1F8A4C]">
-                        {analysis.items.filter((i) => i.status === 'Confirmed').length}
-                      </dd>
-                    </div>
-                    <div className="flex justify-between">
-                      <dt>Unclear / Missing</dt>
-                      <dd className="font-mono font-medium text-[#A15C00]">{unresolvedCount}</dd>
-                    </div>
-                    <div className="flex justify-between">
-                      <dt>Contradictions</dt>
-                      <dd className="font-mono font-medium text-[#7A2CC0]">{analysis.contradictions.length}</dd>
-                    </div>
-                  </dl>
-                </div>
-              )}
+            {analysis && tab !== 'requirements' && (
+              <div className="rounded-lg border border-border bg-card p-4 text-xs">
+                <p className="font-semibold text-foreground">Context summary</p>
+                <dl className="mt-2 space-y-1.5 text-muted-foreground">
+                  <div className="flex justify-between">
+                    <dt>Confirmed</dt>
+                    <dd className="font-mono font-medium text-[#1F8A4C]">
+                      {analysis.items.filter((item) => item.status === 'Confirmed').length}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between">
+                    <dt>Unclear / Missing</dt>
+                    <dd className="font-mono font-medium text-[#A15C00]">{unresolvedCount}</dd>
+                  </div>
+                  <div className="flex justify-between">
+                    <dt>Contradictions</dt>
+                    <dd className="font-mono font-medium text-[#7A2CC0]">{analysis.contradictions.length}</dd>
+                  </div>
+                </dl>
+              </div>
+            )}
             </aside>
           )}
         </div>

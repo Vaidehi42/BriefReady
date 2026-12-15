@@ -1,12 +1,13 @@
 'use client'
 
 import { useState } from 'react'
-import { Check, Copy, MessageSquarePlus, MessageSquareText, Plus } from 'lucide-react'
+import { Check, Copy, MessageCircleQuestion, MessageSquarePlus, MessageSquareText, Plus } from 'lucide-react'
 import type { ClarificationQuestion } from '@/lib/api'
 import type { ClarificationLogEntry } from '@/lib/export'
 import type { ClientClarificationResponse, PublishedBrief } from '@/lib/supabase/client-portal-repository'
 import { cn } from '@/lib/utils'
 import { ToolbarButton } from './panel'
+import { WorkspacePageBanner } from './workspace-page-banner'
 
 export type QuestionWordingMode = 'technical' | 'client'
 type PriorityBucket = 'P1' | 'P2' | 'P3'
@@ -42,6 +43,8 @@ export function toTechnicalWording(clientQuestion: string): string {
 const VAGUE_REPLY_RE = /\b(maybe|not sure|tbd|later|we'll see|don't know|idk|whatever|up to you)\b/i
 
 export function Questions({
+  projectName,
+  onShare,
   questions,
   selectedIds,
   onToggleSelect,
@@ -54,6 +57,8 @@ export function Questions({
   focusedQuestionId = null,
   onReviewInCollaboration,
 }: {
+  projectName: string
+  onShare: () => void
   questions: ClarificationQuestion[]
   selectedIds: Record<string, boolean>
   onToggleSelect: (id: string) => void
@@ -126,11 +131,12 @@ export function Questions({
   let index = 0
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex min-w-0 flex-1 flex-col gap-3">
+      <WorkspacePageBanner title="Clarification Questions" description="Prioritised by scope impact, dependency impact, and rework risk." projectName={projectName} Icon={MessageCircleQuestion} onShare={onShare} />
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DCE5F2] bg-white p-2 dark:border-white/10 dark:bg-card">
         {/* Segmented control: Technical | Client-friendly */}
-        <div className="flex flex-wrap items-center gap-3">
-          <div role="tablist" aria-label="Question wording mode" className="inline-flex rounded-md border border-border bg-card p-0.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <div role="tablist" aria-label="Question wording mode" className="inline-flex rounded-lg border border-[#DCE5F2] bg-[#F6F8FB] p-0.5 dark:border-white/10 dark:bg-background">
             {(
               [
                 ['technical', 'Technical'],
@@ -144,7 +150,7 @@ export function Questions({
                 aria-selected={wordingMode === id}
                 onClick={() => setWordingMode(id)}
                 className={cn(
-                  'rounded-[5px] px-3 py-1 text-xs font-medium transition-colors',
+                  'rounded-md px-3 py-1.5 text-xs font-semibold transition-colors',
                   wordingMode === id ? 'bg-[#0B1F3A] text-white' : 'text-muted-foreground hover:text-foreground',
                 )}
               >
@@ -153,14 +159,15 @@ export function Questions({
             ))}
           </div>
 
-          <div className="inline-flex rounded-md border border-border bg-card p-0.5" role="group" aria-label="Filter by priority">
+          <span className="mx-1 hidden h-6 w-px bg-[#DCE5F2] sm:block dark:bg-white/10" aria-hidden="true" />
+          <div className="inline-flex rounded-lg border border-[#DCE5F2] bg-[#F6F8FB] p-0.5 dark:border-white/10 dark:bg-background" role="group" aria-label="Filter by priority">
             {(['all', 'P1', 'P2', 'P3'] as const).map((p) => (
               <button
                 key={p}
                 type="button"
                 onClick={() => setPriorityFilter(p)}
                 className={cn(
-                  'rounded-[5px] px-2.5 py-1 text-xs font-medium transition-colors',
+                  'rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors',
                   priorityFilter === p ? 'bg-[#EDF1FF] text-[#3B5BDB]' : 'text-muted-foreground hover:text-foreground',
                 )}
               >
@@ -207,8 +214,8 @@ export function Questions({
               const items = questions.filter((q) => toPriorityBucket(q.priority_label) === p)
               if (items.length === 0) return null
               return (
-                <section key={p} aria-labelledby={`prio-${p}`} className="grid border-b border-border last:border-b-0 md:grid-cols-[200px_1fr]">
-                  <header className="flex items-center gap-2.5 border-b border-border bg-background/70 px-5 py-3 md:flex-col md:items-start md:gap-1 md:border-b-0 md:border-r md:py-4">
+                <section key={p} aria-labelledby={`prio-${p}`} className={cn('grid border-b border-[#DCE5F2] last:border-b-0 dark:border-white/10 md:grid-cols-[minmax(150px,20%)_1fr]', p === 'P1' ? 'bg-rose-50/35 dark:bg-rose-400/[0.03]' : p === 'P2' ? 'bg-amber-50/35 dark:bg-amber-400/[0.03]' : 'bg-white dark:bg-card')}>
+                  <header className={cn('flex items-center gap-2.5 border-b border-[#DCE5F2] px-4 py-3 md:flex-col md:items-start md:gap-1 md:border-b-0 md:border-r md:py-4 dark:border-white/10', p === 'P1' ? 'bg-rose-50/70 dark:bg-rose-400/[0.06]' : p === 'P2' ? 'bg-amber-50/70 dark:bg-amber-400/[0.06]' : 'bg-[#F6F8FB] dark:bg-background')}>
                     <span className="flex items-center gap-2">
                       <span className={cn('h-3.5 w-0.5 rounded-full', PRIORITY[p].bar)} aria-hidden="true" />
                       <span className={cn('font-mono text-sm font-semibold', PRIORITY[p].text)}>{p}</span>
@@ -218,14 +225,14 @@ export function Questions({
                       {PRIORITY[p].label}
                     </h3>
                   </header>
-                  <ol>
+                  <ol className="divide-y divide-[#E6EDF6] dark:divide-white/10">
                     {items.map((q) => {
                       index += 1
                       const included = selectedIds[q.id] !== false
                       const isReplying = replyOpenId === q.id
                       const display = getDisplayText(q)
                       return (
-                        <li key={q.id} className={cn('flex flex-col gap-2 border-b border-border px-5 py-3.5 last:border-b-0', !included && 'opacity-55')}>
+                        <li key={q.id} className={cn('flex flex-col gap-2 px-4 py-3 sm:px-5', !included && 'opacity-55')}>
                           <div className="flex items-start gap-3">
                             <input
                               type="checkbox"

@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertCircle,
   Check,
-  CheckCircle2,
   ClipboardCheck,
   FileText,
   GitCompareArrows,
@@ -14,6 +13,7 @@ import {
   Loader2,
   MessageSquareMore,
   RefreshCw,
+  UsersRound,
 } from 'lucide-react'
 import {
   loadProjectCollaborationBundle,
@@ -28,6 +28,7 @@ import {
   type PublishedBrief,
 } from '@/lib/supabase/client-portal-repository'
 import { cn } from '@/lib/utils'
+import { WorkspacePageBanner } from './workspace-page-banner'
 
 type CollabSubTab =
   | 'overview'
@@ -42,6 +43,7 @@ type ResponseFilter = 'all' | 'awaiting_review' | 'accepted' | 'needs_clarificat
 export interface ClientCollaborationProps {
   projectId: string | null
   projectName: string
+  onShare: () => void
   isDemo: boolean
   focusedResponseId?: string | null
   onNavigateToQuestions: (questionId?: string) => void
@@ -52,6 +54,7 @@ export interface ClientCollaborationProps {
 export function ClientCollaboration({
   projectId,
   projectName,
+  onShare,
   isDemo,
   focusedResponseId = null,
   onNavigateToQuestions,
@@ -209,12 +212,13 @@ export function ClientCollaboration({
 
   if (isDemo || !projectId) {
     return (
-      <div className="rounded-xl border border-border bg-card p-8 text-center">
-        <Inbox className="mx-auto size-8 text-muted-foreground" aria-hidden="true" />
-        <h2 className="mt-3 text-base font-semibold text-foreground">Client Collaboration requires a saved project</h2>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Save this project to your authenticated account and share it with a client to receive clarification responses, requirement feedback, and scope change requests.
-        </p>
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        <WorkspacePageBanner title="Client collaboration" description="Review client clarification answers, requirement feedback, scope requests, and brief approvals." projectName={projectName} Icon={UsersRound} onShare={onShare} />
+        <div className="rounded-xl border border-[#DCE5F2] bg-white p-8 text-center dark:border-white/10 dark:bg-card">
+          <Inbox className="mx-auto size-8 text-muted-foreground" aria-hidden="true" />
+          <h2 className="mt-3 text-base font-semibold text-foreground">Client Collaboration requires a saved project</h2>
+          <p className="mt-1 text-xs text-muted-foreground">Save this project to your authenticated account and share it with a client to receive clarification responses, requirement feedback, and scope change requests.</p>
+        </div>
       </div>
     )
   }
@@ -229,12 +233,13 @@ export function ClientCollaboration({
   ]
 
   return (
-    <div className="space-y-5">
+    <div className="flex min-w-0 flex-1 flex-col gap-3">
+      <WorkspacePageBanner title="Client collaboration" description="Review client clarification answers, requirement feedback, scope requests, and brief approvals." projectName={projectName} Icon={UsersRound} onShare={onShare} />
       {/* Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
+      <div className="flex min-h-[58px] flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DCE5F2] bg-white px-4 py-2.5 shadow-[0_2px_8px_rgba(13,31,54,0.035)] dark:border-white/10 dark:bg-card">
         <div>
           <h2 className="text-sm font-semibold text-foreground">Client Collaboration — {projectName}</h2>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-[11px] text-muted-foreground">
             {activeBrief ? `Active shared brief: v${activeBrief.versionNumber}` : 'No client brief published yet'}
           </p>
         </div>
@@ -249,8 +254,10 @@ export function ClientCollaboration({
         </button>
       </div>
 
+
+
       {/* Sub-navigation */}
-      <div className="flex flex-wrap gap-1.5 border-b border-border pb-3">
+      <div className="flex flex-wrap gap-1.5 border-b border-[#DCE5F2] pb-2.5 dark:border-white/10">
         {subTabs.map((t) => {
           const Icon = t.icon
           return (
@@ -259,7 +266,7 @@ export function ClientCollaboration({
               type="button"
               onClick={() => setSubTab(t.key)}
               className={cn(
-                'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition',
+                'inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition',
                 subTab === t.key
                   ? 'bg-primary text-primary-foreground'
                   : 'bg-card text-muted-foreground hover:bg-accent hover:text-foreground',
@@ -374,8 +381,8 @@ export function ClientCollaboration({
                       <div
                         key={resp.id}
                         className={cn(
-                          'rounded-xl border bg-card p-4 space-y-3',
-                          focusedResponseId === resp.id ? 'border-primary ring-2 ring-primary/20' : 'border-border',
+                          'space-y-3 rounded-[14px] border bg-white p-4 shadow-[0_3px_12px_rgba(13,31,54,0.045)] dark:bg-card',
+                          focusedResponseId === resp.id ? 'border-primary ring-2 ring-primary/20' : 'border-[#DCE5F2] dark:border-white/10',
                         )}
                       >
                         <div className="flex flex-wrap items-start justify-between gap-2">
@@ -397,7 +404,7 @@ export function ClientCollaboration({
                           </span>
                         </div>
 
-                        <div className="rounded-lg border border-border bg-background p-3 text-xs text-foreground">
+                        <div className="rounded-lg border border-[#E3EAF3] bg-[#F3F6FB] p-3 text-[13px] text-foreground dark:border-white/10 dark:bg-background">
                           <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Client Answer</p>
                           <p className="mt-1">{resp.answerText}</p>
                         </div>
