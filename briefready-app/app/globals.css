@@ -245,11 +245,11 @@
   --navy: #F4F5F7;
   --ice: #1D2027;
   --highlight: #8FA6FF;
-  --sidebar: #111318;
-  --sidebar-foreground: #F4F5F7;
-  --sidebar-muted: #858C99;
-  --sidebar-border: #292D36;
-  --sidebar-accent: #638BFA;
+  --sidebar: #0b1f3a;
+  --sidebar-foreground: #f8fafc;
+  --sidebar-muted: rgb(248 250 252 / 0.6);
+  --sidebar-border: rgb(219 234 254 / 0.09);
+  --sidebar-accent: #dbeafe;
   --confirmed: #69D99B;
   --unclear: #EAB85B;
   --missing: #E87C91;
