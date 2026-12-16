@@ -21,6 +21,9 @@ export interface DeliverableEntry {
 
 export interface ClarificationLogEntry {
   id: string
+  /** Stable clarification identity published to the client portal. */
+  questionId?: string
+  questionKey?: string
   question: string
   clientReply: string
   previousStatus: string

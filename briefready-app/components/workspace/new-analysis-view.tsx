@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { Cpu, FileText, Loader2, Mail, Plus, RotateCcw, Sparkles, Trash2, X } from 'lucide-react'
 import type { AnalysisMode, IndustryId } from '@/lib/api'
 import type { SourceRecord } from '@/lib/source-types'
@@ -27,6 +27,7 @@ export function NewAnalysisView({
   onAddTextSource,
   onRemoveSource,
   onRetrySource,
+  onFallbackToOffline,
 }: {
   projectName: string
   onProjectNameChange: (name: string) => void
@@ -47,8 +48,32 @@ export function NewAnalysisView({
   onAddTextSource: (name: string, content: string, type: 'text' | 'email') => void
   onRemoveSource: (id: string) => void
   onRetrySource: (id: string) => void
+  onFallbackToOffline: () => void
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const [sourcePanel, setSourcePanel] = useState<'text' | 'email' | null>(null)
+  const [sourceName, setSourceName] = useState('')
+  const [sourceContent, setSourceContent] = useState('')
+  const [sourceError, setSourceError] = useState<string | null>(null)
+  const openSourcePanel = (kind: 'text' | 'email') => {
+    setSourcePanel((current) => (current === kind ? null : kind))
+    setSourceName(kind === 'email' ? 'Client follow-up email' : 'Text source')
+    setSourceContent('')
+    setSourceError(null)
+  }
+  const submitTextSource = () => {
+    if (!sourcePanel) return
+    const content = sourceContent.trim()
+    if (!content) {
+      setSourceError('Paste source content first.')
+      return
+    }
+    onAddTextSource(sourceName.trim() || (sourcePanel === 'email' ? 'Client email' : 'Text source'), content, sourcePanel)
+    setSourcePanel(null)
+    setSourceName('')
+    setSourceContent('')
+    setSourceError(null)
+  }
   const readyCount = sources.filter((s) => s.status === 'ready').length
   const sourceCount = readyCount + (draftText.trim() ? 1 : 0)
   const isMulti = sources.length > 0
@@ -186,30 +211,56 @@ export function NewAnalysisView({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  const label = window.prompt('Source name', 'Text source')
-                  if (label === null) return
-                  const content = window.prompt('Paste the source text')
-                  if (content && content.trim()) onAddTextSource(label.trim() || 'Text source', content.trim(), 'text')
-                }}
+                onClick={() => openSourcePanel('text')}
+                aria-expanded={sourcePanel === 'text'}
                 className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-[11px] font-medium text-foreground hover:bg-accent"
               >
                 <FileText className="size-3.5" aria-hidden="true" /> Add text source
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  const label = window.prompt('Email source name', 'Client follow-up email')
-                  if (label === null) return
-                  const content = window.prompt('Paste the email content (subject, sender, body)')
-                  if (content && content.trim()) onAddTextSource(label.trim() || 'Client email', content.trim(), 'email')
-                }}
+                onClick={() => openSourcePanel('email')}
+                aria-expanded={sourcePanel === 'email'}
                 className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-[11px] font-medium text-foreground hover:bg-accent"
               >
                 <Mail className="size-3.5" aria-hidden="true" /> Add email source
               </button>
             </div>
           </div>
+
+          {sourcePanel && (
+            <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-3">
+              <label htmlFor="new-source-name" className="text-[11px] font-medium text-foreground">
+                {sourcePanel === 'email' ? 'Email source name' : 'Source name'}
+              </label>
+              <input
+                id="new-source-name"
+                type="text"
+                value={sourceName}
+                onChange={(e) => setSourceName(e.target.value)}
+                placeholder={sourcePanel === 'email' ? 'Client follow-up email' : 'Text source'}
+                className="h-8 rounded-md border border-border bg-background px-2.5 text-xs text-foreground focus:border-[#1D4ED8] focus:outline-none"
+              />
+              <label htmlFor="new-source-content" className="text-[11px] font-medium text-foreground">
+                {sourcePanel === 'email' ? 'Email content (Subject, From, To, Date, body)' : 'Source text'}
+              </label>
+              <textarea
+                id="new-source-content"
+                rows={sourcePanel === 'email' ? 7 : 4}
+                value={sourceContent}
+                onChange={(e) => setSourceContent(e.target.value)}
+                placeholder={sourcePanel === 'email' ? 'Subject: ...\nFrom: ...\nTo: ...\n\nEmail body...' : 'Paste source text...'}
+                className="w-full rounded-md border border-border bg-background p-2.5 text-xs leading-relaxed text-foreground focus:border-[#1D4ED8] focus:outline-none"
+              />
+              {sourceError && <p role="alert" className="text-[11px] text-[#B4233A]">{sourceError}</p>}
+              <div className="flex items-center justify-end gap-2">
+                <button type="button" onClick={() => setSourcePanel(null)} className="h-8 rounded-md border border-border bg-card px-3 text-[11px] font-medium text-foreground hover:bg-accent">Cancel</button>
+                <button type="button" onClick={submitTextSource} className="h-8 rounded-md bg-[#1D4ED8] px-3 text-[11px] font-medium text-white hover:bg-[#1E40AF]">
+                  {sourcePanel === 'email' ? 'Add email source' : 'Add text source'}
+                </button>
+              </div>
+            </div>
+          )}
 
           {sources.length === 0 ? (
             <p className="text-[11px] text-muted-foreground">No extra sources yet. The text above is analysed as a single source.</p>
@@ -263,10 +314,11 @@ export function NewAnalysisView({
             {mode === 'ai' && (
               <button
                 type="button"
-                onClick={() => onModeChange('deterministic')}
-                className="rounded border border-[#B4233A]/40 bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-input"
+                disabled={analyzing}
+                onClick={onFallbackToOffline}
+                className="rounded border border-[#B4233A]/40 bg-card px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-input disabled:opacity-50"
               >
-                Use Offline Analysis instead
+                {analyzing ? 'Running Offline Analysis…' : 'Use Offline Analysis instead'}
               </button>
             )}
           </div>

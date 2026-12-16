@@ -13,12 +13,14 @@ export function Deliverables({
   projectName,
   onShare,
   analysis,
+  decisions = [],
 }: {
   deliverables: DeliverableEntry[]
   onChange: (next: DeliverableEntry[]) => void
   projectName: string
   onShare: () => void
   analysis?: AnalyzeResponse | null
+  decisions?: Array<{ id?: string; title: string; currentValue: string; approvalStatus: string; requirementIds?: string[] }>
 }) {
   const [newLabel, setNewLabel] = useState('')
   const [copied, setCopied] = useState(false)
@@ -56,10 +58,11 @@ export function Deliverables({
 
   const generateCriteria = (idx: number) => {
     if (!analysis) return
-    const generated = generateAcceptanceCriteria(deliverables[idx], analysis, deliverables)
+    const generated = generateAcceptanceCriteria(deliverables[idx], analysis, deliverables, decisions)
     const existing = deliverables[idx].criteria ?? []
-    const existingTexts = new Set(existing.map((c) => c.text.toLowerCase().trim()))
-    const next = [...existing, ...generated.filter((c) => !existingTexts.has(c.text.toLowerCase().trim()))]
+    const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+    const existingTexts = new Set(existing.map((c) => normalize(c.text)))
+    const next = [...existing, ...generated.filter((c) => !existingTexts.has(normalize(c.text)))]
     updateCriteria(idx, next)
     setExpanded((prev) => ({ ...prev, [idx]: true }))
   }

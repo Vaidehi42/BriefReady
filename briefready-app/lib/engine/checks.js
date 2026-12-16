@@ -22,10 +22,30 @@
   function dates(ctx) {
     D.parse(ctx.w).forEach((d) => {
       if (!ctx.claims.free(d.start, d.end)) return;
+      if (ctx.inMetadata && ctx.inMetadata(d.start)) return;
       ctx.claims.add(d.start, d.end);
       const raw = ctx.text.slice(d.start, d.end);
-      const base = { key: 'date:' + d.start, category: 'Deadline', start: d.start, end: d.end, qkey: 'deadline' };
+      const sent = ctx.sentOf(d.start);
+      const contextText = ctx.text.slice(sent.start, sent.end);
+      const beforeDate = ctx.text.slice(Math.max(sent.start, d.start - 24), d.start);
+      const kind = /\b(?:document|brief|dated|version\s*\d|v\d+(?:\.\d+)?|prepared\s+on|issued\s+on|created\s+on|updated\s+on|fictional\s+test\s+data|test\s+data)\b|\bsource\s*\d+\s*[\u00b7:|-]/i.test(contextText)
+        ? 'document'
+        : /\b(?:email\s+(?:was\s+)?(?:sent|dated|received)|message\s+(?:was\s+)?(?:sent|dated)|sent\s+on|received\s+on)\b/i.test(contextText)
+          ? 'email'
+          : /\b(?:meeting|call|workshop|interview|kick-?off|appointment|demo|review\s+meeting|discussion)\b/i.test(contextText)
+            ? 'meeting'
+            : /\b(?:deadline|deliver(?:y|ed)?|launch|go[\s-]?live|due|complete(?:d)?\s+by|finish(?:ed)?\s+by|submit(?:ted)?\s+by|handover|milestone|must\s+be\s+(?:live|delivered|completed|ready))\b/i.test(contextText) || /\bby\s*$/i.test(beforeDate)
+              ? 'deadline'
+              : 'mentioned';
+      const base = { key: 'date:' + d.start, category: kind === 'deadline' ? 'Deadline' : 'Reference', start: d.start, end: d.end, qkey: kind === 'deadline' ? 'deadline' : undefined };
       const unclear = (text, reason, question) => ctx.add(Object.assign({}, base, { field: null, status: 'Unclear', text, reason, question }));
+      const label = kind === 'document' ? 'Document date: ' : kind === 'email' ? 'Email timestamp: ' : kind === 'meeting' ? 'Meeting date: ' : 'Date mentioned: ';
+      if (kind !== 'deadline' && kind !== 'mentioned') {
+        if (d.invalid || d.ambiguous) return;
+        if (d.kind === 'month' && !d.hasYear) return ctx.add(Object.assign({}, base, { field: null, status: 'Confirmed', text: label + raw }));
+        if (d.kind === 'full' && !d.hasYear) return ctx.add(Object.assign({}, base, { field: null, status: 'Confirmed', text: label + raw }));
+        return ctx.add(Object.assign({}, base, { field: null, status: 'Confirmed', text: label + d.display, value: d.display }));
+      }
       if (d.invalid) {
         return unclear('Invalid date: ' + raw, q(raw) + ' is not a real calendar date.', 'You wrote ' + q(raw) + ', which is not a valid date. What date did you mean?');
       }
@@ -39,6 +59,9 @@
         return unclear('Date without year: ' + raw, q(raw) + ' has no year, so it cannot be checked against today\u2019s date.', 'You wrote ' + q(raw) + '. Which year do you mean?');
       }
       const val = d.kind === 'month' ? D.ymd(d.y, d.m, D.daysIn(d.m, d.y)) : D.ymd(d.y, d.m, d.d);
+      if (kind === 'mentioned') {
+        return ctx.add(Object.assign({}, base, { field: null, status: 'Confirmed', text: label + d.display, value: d.display }));
+      }
       if (val < ctx.today) {
         return unclear('Date in the past: ' + d.display, q(raw) + ' is before today (' + todayDisplay(ctx) + '), so it cannot be the real deadline as written.', 'You wrote ' + q(raw) + ', which has already passed (today is ' + todayDisplay(ctx) + '). What is the correct delivery date?');
       }
@@ -263,9 +286,19 @@
       );
     }
 
-    const codMatch = /\b(?:cash\s+on\s+delivery|cod)\b/i.exec(ctx.text);
-    const onlineOnlyMatch = /\b(?:online[- ]only\s+(?:checkout|payments?)|(?:checkout|payments?)\s+(?:must\s+(?:be|support)\s+)?(?:online[- ]only|online\s+payments?\s+only)|online\s+payments?\s+only|prepaid[- ]only|no\s+cod|no\s+cash\s+on\s+delivery)\b/i.exec(ctx.text);
-    if (codMatch && onlineOnlyMatch && !found.some((f) => f.topic === 'Payment method')) {
+    const codRe = /\b(?:cash\s+on\s+delivery|cod)\b/gi;
+    let codMatch = null;
+    let cm;
+    while ((cm = codRe.exec(ctx.text)) !== null) {
+      if (ctx.inMetadata && ctx.inMetadata(cm.index)) continue;
+      const sent = ctx.sentOf(cm.index);
+      const sentence = ctx.text.slice(sent.start, sent.end);
+      if (/\b(?:not\s+(?:allowed|accepted|supported|available)|no\s+(?:cash\s+on\s+delivery|cod)|(?:don'?t|do\s+not|won'?t|will\s+not)\s+(?:accept|allow|support|offer))\b/i.test(sentence)) continue;
+      codMatch = cm;
+      break;
+    }
+    const onlineOnlyMatch = /\b(?:online\s+(?:prepaid\s+)?payments?\s+(?:are|is)\s+the\s+only\s+accepted\s+(?:payment\s+)?method|online\s+prepaid\s+payments?\s+only|online[- ]only\s+(?:checkout|payments?)|(?:checkout|payments?)\s+(?:must\s+(?:be|support)\s+)?(?:online[- ]only|online\s+payments?\s+only)|online\s+payments?\s+only|only\s+online\s+payments?|prepaid[- ]only|no\s+cod|no\s+cash\s+on\s+delivery|cash\s+on\s+delivery(?:\s*\(cod\))?\s+is\s+not\s+allowed)\b/i.exec(ctx.text);
+    if (codMatch && onlineOnlyMatch && !ctx.inMetadata?.(onlineOnlyMatch.index) && codMatch.index !== onlineOnlyMatch.index && !found.some((f) => f.topic === 'Payment method')) {
       add(
         'Payment method',
         { s: codMatch.index, e: codMatch.index + codMatch[0].length },

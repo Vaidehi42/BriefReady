@@ -363,11 +363,26 @@ export async function updateClarificationResponseStatus(
   status: 'awaiting_review' | 'accepted' | 'needs_clarification',
 ): Promise<void> {
   const supabase = getSupabaseClient()
-  const { error } = await (supabase as any)
+  // Accepted responses are final. The filter prevents repeated acceptance from
+  // overwriting an already accepted decision or its audit trail.
+  const { data, error } = await (supabase as any)
     .from('client_clarification_responses')
     .update({ status })
     .eq('id', responseId)
+    .neq('status', 'accepted')
+    .select('id, status')
   if (error) throw new Error(error.message)
+  if (!Array.isArray(data) || data.length === 0) {
+    const { data: existing } = await (supabase as any)
+      .from('client_clarification_responses')
+      .select('status')
+      .eq('id', responseId)
+      .maybeSingle()
+    if (existing?.status === 'accepted') {
+      throw new Error('This response has already been accepted.')
+    }
+    throw new Error('The response was not found or could not be updated.')
+  }
 }
 
 export async function updateRequirementFeedbackStatus(

@@ -250,6 +250,23 @@ export const GUIDE_TOPICS: GuideTopic[] = [
 
   // PROJECT TOOLS
   {
+    slug: 'industry-intelligence',
+    group: 'project-tools',
+    title: 'Industry Intelligence',
+    whyItExists:
+      'Industry Intelligence shows common requirements, risks and questions for the detected industry so you can check for gaps without treating generic advice as client scope.',
+    paragraphs: [
+      'Open Industry Intelligence from Project Intelligence in the workspace sidebar. It uses the detected industry, or the industry you select, to show industry-specific checks and suggested best practices.',
+      'Industry suggestions are not confirmed requirements. Keep them separate from client evidence, use them to prepare clarification questions, and only add them to agreed scope after the client confirms them.',
+    ],
+    steps: [
+      'Open Industry Intelligence in the sidebar.',
+      'Check the detected industry and switch it manually if it is wrong.',
+      'Review industry-specific gaps and questions, then open the related workspace tab to resolve them.',
+    ],
+    note: 'Industry Intelligence is guidance, not proof that the client requested a feature or that a project is compliant.',
+  },
+  {
     slug: 'project-readiness',
     group: 'project-tools',
     title: 'Project Readiness',

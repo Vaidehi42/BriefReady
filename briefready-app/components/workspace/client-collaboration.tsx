@@ -55,6 +55,8 @@ export interface ClientCollaborationProps {
     previousValue: string
     currentValue: string
     requirementId?: string | null
+    questionId?: string | null
+    responseId?: string | null
     author: string
   }) => void
 }
@@ -191,22 +193,26 @@ export function ClientCollaboration({
     responseId: string,
     status: 'accepted' | 'needs_clarification',
   ) => {
+    const response = responses.find((r) => r.id === responseId)
+    if (response?.status === 'accepted') {
+      setError('This response has already been accepted. Accepted responses are final.')
+      return
+    }
     setUpdatingId(responseId)
     setError(null)
     try {
       await updateClarificationResponseStatus(responseId, status)
-      if (status === 'accepted') {
-        const response = responses.find((r) => r.id === responseId)
-        if (response) {
-          onClientDecision?.({
-            kind: 'clarification',
-            title: (response.questionText || 'Client clarification').slice(0, 120),
-            previousValue: 'Awaiting client clarification',
-            currentValue: response.answerText || 'Accepted client response',
-            requirementId: response.questionId ?? null,
-            author: 'Client',
-          })
-        }
+      if (status === 'accepted' && response) {
+        onClientDecision?.({
+          kind: 'clarification',
+          title: (response.questionText || 'Client clarification').slice(0, 120),
+          previousValue: 'Awaiting client clarification',
+          currentValue: response.answerText || 'Accepted client response',
+          requirementId: response.questionId ?? null,
+          questionId: response.questionId ?? null,
+          responseId: response.id,
+          author: 'Client',
+        })
       }
       await fetchBundle(true)
     } catch (err) {
@@ -275,18 +281,29 @@ export function ClientCollaboration({
         <div>
           <h2 className="text-sm font-semibold text-foreground">Client Collaboration — {projectName}</h2>
           <p className="text-[11px] text-muted-foreground">
-            {activeBrief ? `Active shared brief: v${activeBrief.versionNumber}` : 'No client brief published yet'}
+            {activeBrief
+              ? `Client portal shows published snapshot v${activeBrief.versionNumber}. Workspace edits are not visible to the client until you publish an updated brief.`
+              : 'No client brief published yet. Publish a brief to share it with the client.'}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void fetchBundle(true)}
-          disabled={refreshing || loading}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-50"
-        >
-          <RefreshCw className={cn('size-3.5', refreshing && 'animate-spin')} aria-hidden="true" />
-          Refresh
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onShare}
+            className="inline-flex items-center gap-1.5 rounded-md border border-primary/30 bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/15"
+          >
+            {activeBrief ? `Publish updated brief (v${activeBrief.versionNumber + 1})` : 'Publish brief'}
+          </button>
+          <button
+            type="button"
+            onClick={() => void fetchBundle(true)}
+            disabled={refreshing || loading}
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-50"
+          >
+            <RefreshCw className={cn('size-3.5', refreshing && 'animate-spin')} aria-hidden="true" />
+            Refresh
+          </button>
+        </div>
       </div>
 
 
@@ -460,7 +477,7 @@ export function ClientCollaboration({
                               className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
                             >
                               <Check className="size-3.5" />
-                              Accept clarification
+                              {resp.status === 'accepted' ? 'Accepted' : 'Accept clarification'}
                             </button>
                             <button
                               type="button"

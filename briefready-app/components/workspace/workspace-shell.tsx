@@ -65,6 +65,8 @@ import {
   getIndustryOptions,
 } from '@/lib/deterministic-engine'
 import type { ClarificationLogEntry, DeliverableEntry } from '@/lib/export'
+import { questionMatchesId, questionStableId, responseMatchesQuestion } from '@/lib/question-ids'
+import { applyAcceptedClarification, findQuestionForResponse } from '@/lib/clarification-sync'
 import {
   getDemoSession,
   saveUserPreferences,
@@ -135,7 +137,7 @@ import { DecisionLog, type DecisionFormValues } from './decision-log'
 import { DependencyMap } from './dependency-map'
 import { IndustryIntelligenceView } from './industry-intelligence'
 import { IntegrationsPage } from './integrations'
-import { makeSourceId, type SourceRecord } from '@/lib/source-types'
+import { cleanSourceLabel, makeSourceId, shortSourceTitle, sourceContentFingerprint, type SourceRecord } from '@/lib/source-types'
 import { extractSourceFile, parseEml, sourceTypeLabel } from '@/lib/sources'
 import { chunkSourceText, invalidateSourceEvidence, mergeSourceAnalyses, type AnalysisSource, type SourcePart } from '@/lib/multi-source'
 import {
@@ -442,26 +444,89 @@ function getReadiness(
   analysis: AnalyzeResponse,
   resolvedContradictions: Record<string, boolean> = {},
   answeredQuestionIds: Record<string, boolean> = {},
+  clientApproved = false,
 ) {
-  const unresolvedContradictions = analysis.contradictions.filter((c) => !resolvedContradictions[c.id])
+  const unresolvedContradictions = analysis.contradictions.filter((c) => !resolvedContradictions[c.id] && !c.resolution)
   const unansweredHigh = analysis.questions.filter(
-    (q) => q.priority_label === 'High' && !answeredQuestionIds[q.id],
+    (q) => q.priority_label === 'High' && !answeredQuestionIds[q.id] && !(q.qkey && answeredQuestionIds[`q:${q.qkey}`]),
   )
   const industryBlockers = unansweredHigh.filter((q) => q.qkey?.startsWith('industry:')).length
-  const missingCount = analysis.items.filter((i) => i.status === 'Missing').length
+  const missingCount = analysis.items.filter(
+    (i) => i.status === 'Missing' && !/accepted client clarification|client decision recorded/i.test(i.reason ?? ''),
+  ).length
+  const unclearCount = analysis.items.filter(
+    (i) =>
+      i.status === 'Unclear' &&
+      !/client decision recorded|accepted client clarification/i.test(i.reason ?? ''),
+  ).length
+  const documentationReady =
+    unresolvedContradictions.length === 0 &&
+    unansweredHigh.length === 0 &&
+    missingCount === 0 &&
+    unclearCount === 0
 
-  // Both blockers clear: the required output can be produced.
-  if (unresolvedContradictions.length === 0 && unansweredHigh.length === 0) {
+  const blockers: string[] = []
+  if (unresolvedContradictions.length > 0) blockers.push(`${unresolvedContradictions.length} unresolved contradiction(s)`)
+  if (unansweredHigh.length > 0) {
+    blockers.push(
+      `${unansweredHigh.length} unanswered high-priority question(s)${industryBlockers > 0 ? ` (${industryBlockers} industry-specific)` : ''}`,
+    )
+  }
+  if (missingCount > 0) blockers.push(`${missingCount} missing decision(s)`)
+  if (unclearCount > 0) blockers.push(`${unclearCount} unclear requirement(s)`)
+
+  const documentation = documentationReady
+    ? { ready: true, label: 'Documentation ready', detail: 'No contradictions, missing decisions, or high-priority questions remain.' }
+    : { ready: false, label: 'Documentation blocked', detail: `Resolve: ${blockers.join(', ')}.` }
+  const development = documentationReady && clientApproved
+    ? { ready: true, label: 'Development ready', detail: 'Documentation is complete and the client approved the published brief.' }
+    : {
+        ready: false,
+        label: 'Development blocked',
+        detail: !documentationReady
+          ? `Clear documentation blockers first: ${blockers.join(', ')}.`
+          : 'Documentation is ready, but development waits for client approval of the published brief.',
+      }
+  const clientApproval = documentationReady && clientApproved
+    ? { ready: true, label: 'Client approval recorded', detail: 'The client approved the active published brief.' }
+    : {
+        ready: false,
+        label: clientApproved ? 'Client approval pending' : 'Client approval blocked',
+        detail: !documentationReady
+          ? `Documentation blockers remain: ${blockers.join(', ')}. Publish the final brief after they are cleared.`
+          : 'Documentation is ready. Publish the updated brief and ask the client to approve it.',
+      }
+
+  if (documentationReady && clientApproved) {
     return {
-      label: 'Required output ready',
+      label: 'Ready for development',
       tone: 'border-confirmed/30 bg-confirmed/8 text-confirmed',
-      detail: `All contradictions are resolved and all high-priority questions are answered. Use Reports & Exports to produce the required output.${missingCount > 0 ? ` ${missingCount} missing decision(s) still show as "To be confirmed" in the brief.` : ''}`,
+      detail: 'Documentation is complete and the client approved the published brief. Use the final report action to export the approved record.',
+      documentation,
+      development,
+      clientApproval,
+      blockers,
+    }
+  }
+  if (documentationReady) {
+    return {
+      label: 'Documentation ready — client approval pending',
+      tone: 'border-unclear/30 bg-unclear/8 text-unclear',
+      detail: 'Documentation is complete. Development is blocked until the client approves the published brief. Open the final report to prepare the approval record.',
+      documentation,
+      development,
+      clientApproval,
+      blockers,
     }
   }
   return {
-    label: 'Clarification required',
+    label: 'Not ready — decisions remain',
     tone: 'border-missing/30 bg-missing/8 text-missing',
-    detail: `${unresolvedContradictions.length} unresolved contradiction(s) and ${unansweredHigh.length} unanswered high-priority question(s)${industryBlockers > 0 ? `, including ${industryBlockers} industry-specific blocker(s)` : ''} must be cleared before the required output is produced.`,
+    detail: `${blockers.join('; ')}. Documentation, development, and client approval are blocked until these items are resolved.`,
+    documentation,
+    development,
+    clientApproval,
+    blockers,
   }
 }
 
@@ -484,6 +549,7 @@ export function WorkspaceShell() {
   const [focusedResponseId, setFocusedResponseId] = useState<string | null>(null)
   const [collabResponses, setCollabResponses] = useState<ClientClarificationResponse[]>([])
   const [collabBriefs, setCollabBriefs] = useState<PublishedBrief[]>([])
+  const [collabApprovals, setCollabApprovals] = useState<Array<{ publishedBriefId: string; approvalStatus: string }>>([])
   const [manualExpandedIds, setManualExpandedIds] = useState<Record<string, boolean>>({})
   const [tab, setTab] = useState<WorkflowTab>('projects')
   const [darkMode, setDarkMode] = useState(false)
@@ -1196,7 +1262,16 @@ export function WorkspaceShell() {
         setList([...list, placeholder])
         list = [...list, placeholder]
         const extracted = await extractSourceFile(file)
-        const finalRecord: SourceRecord = { ...extracted, id: placeholderId }
+        const finalRecord: SourceRecord = { ...extracted, id: placeholderId, name: cleanSourceLabel(extracted.name, extracted.content, extracted.type) }
+        const fingerprint = sourceContentFingerprint(finalRecord.content)
+        const duplicate = finalRecord.status === 'ready' && Boolean(fingerprint) && list.some(
+          (source) => source.id !== placeholderId && source.status === 'ready' && sourceContentFingerprint(source.content) === fingerprint,
+        )
+        if (duplicate) {
+          list = list.filter((source) => source.id !== placeholderId)
+          setList(list)
+          continue
+        }
         list = list.map((source) => (source.id === placeholderId ? finalRecord : source))
         setList(list)
         if (finalRecord.status === 'error' && keepForRetry) sourceFilesRef.current[placeholderId] = file
@@ -1210,17 +1285,27 @@ export function WorkspaceShell() {
   }
 
   const addNewAnalysisText = (name: string, content: string, type: 'text' | 'email') => {
+    let finalContent = content
+    if (type === 'email' && /^(?:subject|from|to|date|sent):/im.test(content)) {
+      const parsed = parseEml(content, name || 'Client email')
+      if (parsed.content.trim()) finalContent = parsed.content
+    }
+    const finalName = cleanSourceLabel(name, finalContent, type)
     const record: SourceRecord = {
       id: makeSourceId(),
-      name,
+      name: finalName,
       type,
-      content,
+      content: finalContent,
       createdAt: new Date().toISOString(),
       status: 'ready',
-      sizeBytes: content.length,
+      sizeBytes: finalContent.length,
       linkedRequirementIds: [],
     }
-    setNewSources((prev) => [...prev, record])
+    setNewSources((prev) => {
+      const fingerprint = sourceContentFingerprint(finalContent)
+      if (fingerprint && prev.some((source) => source.status === 'ready' && sourceContentFingerprint(source.content) === fingerprint)) return prev
+      return [...prev, record]
+    })
   }
 
   const removeNewAnalysisSource = (id: string) => {
@@ -1236,8 +1321,7 @@ export function WorkspaceShell() {
     setNewSources((prev) => prev.map((source) => (source.id === id ? { ...extracted, id } : source)))
   }
 
-  const handleAnalyze = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const runAnalysisWithMode = async (targetMode: AnalysisMode) => {
     const trimmed = draftText.trim()
     const usableSources = newSources.filter((source) => source.status === 'ready' && source.content.trim())
     if (!trimmed && usableSources.length === 0) {
@@ -1251,7 +1335,7 @@ export function WorkspaceShell() {
       let result: AnalyzeResponse
       let nextSources: SourceRecord[] | undefined
       if (usableSources.length === 0) {
-        if (mode === 'deterministic') {
+        if (targetMode === 'deterministic') {
           result = analyzeDeterministic(trimmed, undefined, override)
         } else {
           // Server pipeline: Gemini proposes, the Evidence Gate verifies (server/analysis.ts).
@@ -1260,25 +1344,32 @@ export function WorkspaceShell() {
       } else {
         const analysisSources: AnalysisSource[] = []
         const sourceRecords: SourceRecord[] = []
+        const seenFingerprints = new Set<string>()
+        const addRecord = (record: SourceRecord) => {
+          const fingerprint = sourceContentFingerprint(record.content)
+          if (fingerprint && seenFingerprints.has(fingerprint)) return
+          if (fingerprint) seenFingerprints.add(fingerprint)
+          analysisSources.push({ id: record.id, name: record.name, type: record.type, text: record.content })
+          sourceRecords.push(record)
+        }
+        for (const source of usableSources) addRecord(source)
         if (trimmed) {
-          const textId = makeSourceId()
-          analysisSources.push({ id: textId, name: 'Pasted client request', type: 'text', text: trimmed })
-          sourceRecords.push({
-            id: textId,
-            name: 'Pasted client request',
-            type: 'text',
-            content: trimmed,
-            createdAt: new Date().toISOString(),
-            status: 'ready',
-            sizeBytes: trimmed.length,
-            linkedRequirementIds: [],
-          })
+          // Do not ingest the same email twice when it is both pasted and added as an email source.
+          const pastedFingerprint = sourceContentFingerprint(trimmed)
+          if (!pastedFingerprint || !seenFingerprints.has(pastedFingerprint)) {
+            addRecord({
+              id: makeSourceId(),
+              name: 'Pasted client request',
+              type: 'text',
+              content: trimmed,
+              createdAt: new Date().toISOString(),
+              status: 'ready',
+              sizeBytes: trimmed.length,
+              linkedRequirementIds: [],
+            })
+          }
         }
-        for (const source of usableSources) {
-          analysisSources.push({ id: source.id, name: source.name, type: source.type, text: source.content })
-          sourceRecords.push(source)
-        }
-        result = await runAnalysisForSources(analysisSources, mode, override)
+        result = await runAnalysisForSources(analysisSources, targetMode, override)
         nextSources = linkSourceRequirements(result, sourceRecords)
       }
       if (projectName.trim() && result.brief) {
@@ -1316,19 +1407,28 @@ export function WorkspaceShell() {
     }
   }
 
+  const handleAnalyze = (e: React.FormEvent) => {
+    e.preventDefault()
+    void runAnalysisWithMode(mode)
+  }
+
+  const handleUseOfflineAnalysis = () => {
+    setMode('deterministic')
+    void runAnalysisWithMode('deterministic')
+  }
+
   const addActiveSourceRecords = async (files: File[]) => {
     await extractIntoList(files, sources, setSources, true)
     setReanalysisNeeded(true)
   }
 
   const addActiveTextSource = (name: string, content: string, type: 'text' | 'email') => {
-    let finalName = name
     let finalContent = content
-    if (type === 'email' && /^(subject|from):/im.test(content)) {
-      const parsed = parseEml(content, name)
-      finalName = parsed.name || name
-      finalContent = parsed.content
+    if (type === 'email' && /^(?:subject|from|to|date|sent):/im.test(content)) {
+      const parsed = parseEml(content, name || 'Client email')
+      if (parsed.content.trim()) finalContent = parsed.content
     }
+    const finalName = cleanSourceLabel(name, finalContent, type)
     const record: SourceRecord = {
       id: makeSourceId(),
       name: finalName,
@@ -1339,7 +1439,15 @@ export function WorkspaceShell() {
       sizeBytes: finalContent.length,
       linkedRequirementIds: [],
     }
-    setSources((prev) => [...prev, record])
+    const fingerprint = sourceContentFingerprint(finalContent)
+    const alreadyExists = Boolean(
+      fingerprint && sources.some((source) => source.status === 'ready' && sourceContentFingerprint(source.content) === fingerprint),
+    )
+    if (alreadyExists) return
+    setSources((prev) => {
+      if (fingerprint && prev.some((source) => source.status === 'ready' && sourceContentFingerprint(source.content) === fingerprint)) return prev
+      return [...prev, record]
+    })
     setReanalysisNeeded(true)
   }
 
@@ -1376,14 +1484,22 @@ export function WorkspaceShell() {
     try {
       const targetMode: AnalysisMode = analysis?.analysis_mode ?? mode
       const override = industryForRun && industryForRun !== 'auto' ? industryForRun : undefined
-      const analysisSources: AnalysisSource[] = ready.map((source) => ({
+      const seenFingerprints = new Set<string>()
+      const uniqueReady: SourceRecord[] = []
+      for (const source of ready) {
+        const fingerprint = sourceContentFingerprint(source.content)
+        if (fingerprint && seenFingerprints.has(fingerprint)) continue
+        if (fingerprint) seenFingerprints.add(fingerprint)
+        uniqueReady.push({ ...source, name: cleanSourceLabel(source.name, source.content, source.type) })
+      }
+      const analysisSources: AnalysisSource[] = uniqueReady.map((source) => ({
         id: source.id,
         name: source.name,
         type: source.type,
         text: source.content,
       }))
       const result = await runAnalysisForSources(analysisSources, targetMode, override)
-      const nextSources = linkSourceRequirements(result, ready)
+      const nextSources = linkSourceRequirements(result, uniqueReady)
       const confirmedDeliverables: DeliverableEntry[] = result.deliverables_checklist.map((label) => {
         const existing = deliverables.find((item) => item.label === label)
         return existing
@@ -1797,6 +1913,7 @@ export function WorkspaceShell() {
     if (session.isDemo || !projectMeta?.id) {
       setCollabResponses([])
       setCollabBriefs([])
+      setCollabApprovals([])
       setClientPendingCount(0)
       return
     }
@@ -1804,6 +1921,7 @@ export function WorkspaceShell() {
       const bundle = await loadProjectCollaborationBundle(projectMeta.id)
       setCollabResponses(bundle.responses)
       setCollabBriefs(bundle.briefs)
+      setCollabApprovals(bundle.approvals.map((a) => ({ publishedBriefId: a.publishedBriefId, approvalStatus: a.approvalStatus })))
       const pending =
         bundle.responses.filter((r) => r.status === 'awaiting_review').length +
         bundle.feedback.filter((f) => f.freelancerStatus === 'pending').length +
@@ -1821,17 +1939,61 @@ export function WorkspaceShell() {
   const effectiveAnsweredQuestionIds = useMemo(() => {
     const map: Record<string, boolean> = { ...answeredQuestionIds }
     for (const q of analysis?.questions ?? []) {
+      const stableId = questionStableId(q)
+      const answered = Boolean(answeredQuestionIds[q.id] || (stableId && answeredQuestionIds[stableId]))
       if (
-        clarificationLog.some((l) => l.id.startsWith(`${q.id}-`) || l.question === q.question) ||
-        collabResponses.some((r) => r.questionId === q.id && r.status === 'accepted')
+        answered ||
+        clarificationLog.some(
+          (l) =>
+            questionMatchesId(q, l.questionId) ||
+            (Boolean(q.qkey) && l.questionKey === q.qkey) ||
+            l.id.startsWith(`${q.id}-`) ||
+            l.question === q.question,
+        ) ||
+        collabResponses.some(
+          (r) =>
+            r.status === 'accepted' &&
+            responseMatchesQuestion(r, q),
+        )
       ) {
         map[q.id] = true
+        if (stableId) map[stableId] = true
       }
     }
     return map
   }, [answeredQuestionIds, analysis?.questions, clarificationLog, collabResponses])
 
-  const readiness = analysis ? getReadiness(analysis, resolvedContradictions, effectiveAnsweredQuestionIds) : null
+  // Apply accepted client answers once they arrive or after a page refresh.
+  // The helper is idempotent, so resolved questions stay resolved without duplicate decisions.
+  useEffect(() => {
+    const accepted = collabResponses.filter((r) => r.status === 'accepted')
+    if (accepted.length === 0) return
+    setAnalysis((prev) => {
+      if (!prev) return prev
+      let next = prev
+      let anyChanged = false
+      for (const response of accepted) {
+        const question = findQuestionForResponse(next, response)
+        const result = applyAcceptedClarification(next, response, question)
+        if (result.changed) {
+          next = result.analysis
+          anyChanged = true
+        }
+      }
+      return anyChanged ? next : prev
+    })
+  }, [collabResponses, analysis])
+
+  const activeCollabBrief = collabBriefs.find((b) => b.isActive) ?? collabBriefs[0] ?? null
+  const clientApproved = Boolean(
+    activeCollabBrief &&
+      collabApprovals.some(
+        (a) => a.publishedBriefId === activeCollabBrief.id && a.approvalStatus === 'approved',
+      ),
+  )
+  const readiness = analysis
+    ? getReadiness(analysis, resolvedContradictions, effectiveAnsweredQuestionIds, clientApproved)
+    : null
 
   // Keep the sidebar card and My Projects list in step with the live readiness.
   useEffect(() => {
@@ -2544,6 +2706,7 @@ export function WorkspaceShell() {
                     onAddTextSource={addNewAnalysisText}
                     onRemoveSource={removeNewAnalysisSource}
                     onRetrySource={(id) => void retryNewAnalysisSource(id)}
+                    onFallbackToOffline={handleUseOfflineAnalysis}
                   />
                 )}
 
@@ -2604,6 +2767,7 @@ export function WorkspaceShell() {
                 {tab === 'integrations' && projectMeta && (
                   <div className="flex min-w-0 flex-col gap-3">
                     <IntegrationsPage
+                      projectId={projectMeta.id}
                       analysis={analysis}
                       projectName={projectMeta.name}
                       freelancerName={session.user.name}
@@ -2715,19 +2879,26 @@ export function WorkspaceShell() {
                     }}
                     clarificationLog={clarificationLog}
                     onRecordClarification={(entry, questionId) => {
+                      const matchedQuestion = analysis?.questions.find((q) => q.id === questionId || questionMatchesId(q, entry.questionId))
+                      const stableQuestionId = entry.questionId || questionStableId(matchedQuestion) || questionId
                       setClarificationLog((prev) => {
                         const filtered = prev.filter((item) => item.question !== entry.question)
                         return [entry, ...filtered]
                       })
-                      setAnsweredQuestionIds((prev) => ({ ...prev, [questionId]: true }))
+                      setAnsweredQuestionIds((prev) => ({
+                        ...prev,
+                        [questionId]: true,
+                        ...(stableQuestionId ? { [stableQuestionId]: true } : {}),
+                      }))
+                      const linkedRequirementId = matchedQuestion?.linked_item_id ?? null
                       recordDecision(decisionFromClarification({
                         question: entry.question,
                         reply: entry.clientReply,
                         previousStatus: entry.previousStatus,
-                        requirementId: questionId,
+                        requirementId: linkedRequirementId,
                         author: 'Client',
                         clientConfirmed: true,
-                        sourceRefs: decisionSourceRefsFromAnalysis(analysis, questionId),
+                        sourceRefs: decisionSourceRefsFromAnalysis(analysis, linkedRequirementId ?? questionId),
                       }))
                     }}
                     clientResponses={collabResponses}
@@ -2760,18 +2931,28 @@ export function WorkspaceShell() {
                     projectName={projectMeta?.name || analysis.brief?.title || 'Current project'}
                     onShare={() => setShareModalOpen(true)}
                     analysis={analysis}
+                    decisions={decisions}
                   />
                 )}
 
                 {tab === 'readiness' && readiness && analysis && (
                   <ProjectReadiness
                     readiness={readiness}
-                    unresolvedContradictions={analysis.contradictions.filter((c) => !resolvedContradictions[c.id])}
-                    unansweredHighQuestions={analysis.questions.filter((q) => q.priority_label === 'High' && !effectiveAnsweredQuestionIds[q.id])}
+                    unresolvedContradictions={analysis.contradictions.filter((c) => !resolvedContradictions[c.id] && !c.resolution)}
+                    unansweredHighQuestions={analysis.questions.filter(
+                      (q) =>
+                        q.priority_label === 'High' &&
+                        !effectiveAnsweredQuestionIds[q.id] &&
+                        !(q.qkey && effectiveAnsweredQuestionIds[`q:${q.qkey}`]),
+                    )}
                     clearedCount={
-                      analysis.contradictions.filter((c) => Boolean(resolvedContradictions[c.id])).length +
+                      analysis.contradictions.filter((c) => Boolean(resolvedContradictions[c.id]) || Boolean(c.resolution)).length +
                       analysis.questions.filter((q) => q.priority_label === 'High' && Boolean(effectiveAnsweredQuestionIds[q.id])).length
                     }
+                    documentation={readiness.documentation}
+                    development={readiness.development}
+                    clientApproval={readiness.clientApproval}
+                    missingDecisionCount={readiness.blockers.filter((b) => b.includes('missing decision')).length > 0 ? 1 : 0}
                     onNavigate={selectTab}
                   />
                 )}
@@ -2789,12 +2970,35 @@ export function WorkspaceShell() {
                     }}
                     onPendingCountChange={setClientPendingCount}
                     onClientDecision={(payload) => {
+                      const matchedQuestion = payload.kind === 'clarification'
+                        ? analysis?.questions.find(
+                            (q) =>
+                              questionMatchesId(q, payload.questionId ?? payload.requirementId) ||
+                              q.question === payload.title,
+                          )
+                        : undefined
+                      const linkedRequirementId =
+                        payload.kind === 'clarification'
+                          ? matchedQuestion?.linked_item_id ?? null
+                          : payload.requirementId ?? null
+                      const decisionOrigin = payload.kind === 'clarification' ? 'clarification' : 'feedback'
+                      const duplicateDecision = decisions.some(
+                        (d) =>
+                          d.origin === decisionOrigin &&
+                          d.currentValue === payload.currentValue &&
+                          d.title === payload.title,
+                      )
+                      if (duplicateDecision) return
                       recordDecision({
                         title: payload.title,
                         description: `Client ${payload.kind === 'clarification' ? 'clarification response' : 'requirement feedback'} accepted by the freelancer.`,
                         previousValue: payload.previousValue,
                         currentValue: payload.currentValue,
-                        requirementIds: payload.requirementId ? [payload.requirementId] : [],
+                        requirementIds: linkedRequirementId ? [linkedRequirementId] : [],
+                        sourceRefs:
+                          payload.kind === 'clarification' && matchedQuestion
+                            ? decisionSourceRefsFromAnalysis(analysis, matchedQuestion.linked_item_id ?? matchedQuestion.id)
+                            : [],
                         author: payload.author,
                         authorRole: 'client',
                         approvalStatus: 'client_confirmed',
@@ -3221,6 +3425,19 @@ export function WorkspaceShell() {
                       <p className="mt-2 rounded border border-border bg-input p-2 italic text-muted-foreground">
                         &ldquo;{sel.source_quote}&rdquo;
                       </p>
+                    )}
+                    {(sel.source_refs ?? []).length > 0 && (
+                      <div className="mt-2 space-y-1.5">
+                        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Supporting evidence</p>
+                        {(sel.source_refs ?? []).map((ref, refIdx) => (
+                          <div key={`${ref.source_id}-${refIdx}`} className="rounded border border-border bg-input p-2">
+                            <p className="text-[10px] font-semibold text-[#315C91] dark:text-blue-200">
+                              {shortSourceTitle(ref.source_name, ref.source_type)}{ref.locator ? ` · ${ref.locator}` : ''}
+                            </p>
+                            {ref.quote && <p className="mt-0.5 whitespace-pre-wrap break-words text-[10px] italic text-muted-foreground">&ldquo;{ref.quote}&rdquo;</p>}
+                          </div>
+                        ))}
+                      </div>
                     )}
                     {sel.reason && <p className="mt-2 text-muted-foreground">{sel.reason}</p>}
                     <button

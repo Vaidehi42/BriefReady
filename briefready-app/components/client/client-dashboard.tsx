@@ -99,10 +99,15 @@ export function ClientDashboard({ projectId }: { projectId: string }) {
 
   const handleSubmitAnswer = async (questionId: string, questionText: string) => {
     if (!activeBrief || !auth.session) return
+    if (responses.some((r) => r.publishedBriefId === activeBrief.id && r.questionId === questionId)) {
+      setError('This clarification question already has a submitted response.')
+      return
+    }
     const answer = (answerDrafts[questionId] ?? '').trim()
     if (!answer) return
     setSubmitting(true)
     setNotice(null)
+    setError(null)
     try {
       const supabase = getSupabaseClient()
       const { error: err } = await (supabase as any).from('client_clarification_responses').insert({
@@ -338,7 +343,7 @@ export function ClientDashboard({ projectId }: { projectId: string }) {
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <span className="rounded bg-[#EFF6FF] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#1D4ED8]">
-                    Published Brief v{activeBrief.versionNumber}
+                    Published Brief v{activeBrief.versionNumber} · active snapshot
                   </span>
                   <h1 className="mt-2 text-2xl font-semibold text-[#0B1F3A]">{activeBrief.title}</h1>
                   <p className="mt-1 text-sm text-[#64748B]">{activeBrief.objective || activeBrief.scopeSummary}</p>
@@ -462,34 +467,63 @@ export function ClientDashboard({ projectId }: { projectId: string }) {
               </div>
             ) : (
               activeBrief.sharedQuestions.map((q) => {
-                const existing = responses.filter((r) => r.questionId === q.id)
+                const existing = responses.filter((r) => r.publishedBriefId === activeBrief.id && r.questionId === q.id)
+                const hasResponse = existing.length > 0
+                const statusLabel = (status: ClientClarificationResponse['status']) =>
+                  status === 'accepted'
+                    ? 'Accepted by freelancer'
+                    : status === 'needs_clarification'
+                      ? 'Further clarification requested'
+                      : 'Submitted — pending freelancer review'
                 return (
                   <div key={q.id} className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-3">
-                    <p className="text-sm font-semibold text-[#0F172A]">{q.client_friendly || q.question}</p>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <p className="text-sm font-semibold text-[#0F172A]">{q.client_friendly || q.question}</p>
+                      {hasResponse && (
+                        <span className={cn(
+                          'rounded-full px-2.5 py-0.5 text-[11px] font-medium',
+                          existing.some((ans) => ans.status === 'accepted')
+                            ? 'bg-emerald-500/15 text-emerald-700'
+                            : existing.some((ans) => ans.status === 'needs_clarification')
+                              ? 'bg-amber-500/15 text-amber-700'
+                              : 'bg-blue-500/15 text-blue-700',
+                        )}>
+                          {statusLabel(existing[0].status)}
+                        </span>
+                      )}
+                    </div>
                     {existing.map((ans) => (
                       <div key={ans.id} className="rounded-lg bg-[#F8FAFC] p-3 text-xs">
                         <p className="text-[#0F172A]">{ans.answerText}</p>
-                        <p className="mt-1 text-[11px] text-[#64748B]">Submitted {new Date(ans.createdAt).toLocaleString()} · Status: {ans.status}</p>
+                        <p className="mt-1 text-[11px] text-[#64748B]">
+                          Submitted {new Date(ans.createdAt).toLocaleString()} · Status: {statusLabel(ans.status)}
+                        </p>
                       </div>
                     ))}
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        value={answerDrafts[q.id] ?? ''}
-                        onChange={(e) => setAnswerDrafts((prev) => ({ ...prev, [q.id]: e.target.value }))}
-                        placeholder="Type your answer..."
-                        className="h-9 flex-1 rounded-lg border border-[#CBD5E1] px-3 text-xs"
-                      />
-                      <button
-                        type="button"
-                        disabled={submitting}
-                        onClick={() => void handleSubmitAnswer(q.id, q.client_friendly || q.question)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B1F3A] px-3.5 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
-                      >
-                        <Send className="size-3.5" />
-                        Submit
-                      </button>
-                    </div>
+                    {hasResponse ? (
+                      <p className="text-[11px] text-[#64748B]">
+                        This question already has a response. You cannot submit a duplicate answer.
+                      </p>
+                    ) : (
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={answerDrafts[q.id] ?? ''}
+                          onChange={(e) => setAnswerDrafts((prev) => ({ ...prev, [q.id]: e.target.value }))}
+                          placeholder="Type your answer..."
+                          className="h-9 flex-1 rounded-lg border border-[#CBD5E1] px-3 text-xs"
+                        />
+                        <button
+                          type="button"
+                          disabled={submitting || !(answerDrafts[q.id] ?? '').trim()}
+                          onClick={() => void handleSubmitAnswer(q.id, q.client_friendly || q.question)}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B1F3A] px-3.5 text-xs font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-50"
+                        >
+                          <Send className="size-3.5" />
+                          Submit
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )
               })

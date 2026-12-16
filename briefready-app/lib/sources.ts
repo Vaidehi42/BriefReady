@@ -1,6 +1,6 @@
 'use client'
 
-import { makeSourceId, type SourceRecord, type SourceType } from './source-types'
+import { makeSourceId, shortSourceTitle, type SourceRecord, type SourceType } from './source-types'
 
 export const SUPPORTED_SOURCE_EXTENSIONS = ['.pdf', '.docx', '.eml']
 export const MAX_SOURCE_BYTES = 10 * 1024 * 1024
@@ -52,11 +52,12 @@ export function parseEml(raw: string, fallbackName: string): { name: string; con
   const meta = [
     subject ? `Subject: ${subject}` : '',
     from ? `From: ${from}` : '',
+    headers.to ? `To: ${headers.to}` : '',
     headers.date ? `Date: ${headers.date}` : '',
   ].filter(Boolean)
   const content = `${meta.length ? `${meta.join('\n')}\n\n` : ''}${bodyText}`.trim()
   return {
-    name: subject || fallbackName || 'Email source',
+    name: shortSourceTitle(subject || fallbackName || 'Client email', 'email', content),
     content,
   }
 }

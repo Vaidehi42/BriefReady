@@ -5,6 +5,7 @@ import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronDown, FileText, GitBranc
 import { StatusBadge } from '@/components/brand/status-badge'
 import { normalizeStatus, type AnalyzeResponse } from '@/lib/api'
 import { segmentSource, type HighlightSpan } from '@/lib/highlight'
+import { shortSourceTitle } from '@/lib/source-types'
 import { STATUS_META, STATUS_ORDER, type Status } from '@/lib/status'
 import { buildVerificationSummary } from '@/lib/verification'
 import { cn } from '@/lib/utils'
@@ -74,15 +75,15 @@ export function EvidenceVerification({
 
   const sourceOptions = useMemo(() => {
     const map = new Map<string, string>()
-    for (const source of sources) map.set(source.id, source.name)
+    for (const source of sources) map.set(source.id, shortSourceTitle(source.name))
     for (const item of items) {
       for (const ref of item.source_refs ?? []) {
-        if (!map.has(ref.source_id)) map.set(ref.source_id, ref.source_name)
+        if (!map.has(ref.source_id)) map.set(ref.source_id, shortSourceTitle(ref.source_name, ref.source_type))
       }
     }
     for (const contradiction of contradictions) {
       for (const ref of contradiction.source_refs ?? []) {
-        if (!map.has(ref.source_id)) map.set(ref.source_id, ref.source_name)
+        if (!map.has(ref.source_id)) map.set(ref.source_id, shortSourceTitle(ref.source_name, ref.source_type))
       }
     }
     return Array.from(map.entries()).map(([id, name]) => ({ id, name }))
@@ -102,7 +103,7 @@ export function EvidenceVerification({
     ? contradictions
     : contradictions.filter((c) => {
         const refs = c.source_refs ?? []
-        return refs.length === 0 || refs.some((ref) => ref.source_id === sourceFilter)
+        return refs.some((ref) => ref.source_id === sourceFilter)
       })
   const effectiveSelectedId = byId[selectedId] ? selectedId : (visible[0]?.id ?? items[0]?.id ?? '')
 
@@ -456,49 +457,67 @@ export function EvidenceVerification({
               visible.map((req) => {
                 const norm = normalizeStatus(req.status)
                 const active = req.id === effectiveSelectedId
+                const allRefs = req.source_refs ?? []
+                const matching = sourceFilter === 'all' ? allRefs : allRefs.filter((ref) => ref.source_id === sourceFilter)
+                const orderedRefs = [...matching, ...allRefs.filter((ref) => !matching.includes(ref))]
+                const primary = orderedRefs[0]
+                const displayQuote = primary?.quote ?? req.source_quote
                 return (
                   <li key={req.id} data-req={req.id} className="px-2 py-1.5">
-                    <button
-                      type="button"
-                      onClick={() => selectFromList(req.id)}
+                    <div
                       className={cn(
-                        'flex w-full flex-col gap-2 rounded-[10px] border border-transparent px-3 py-3 text-left transition-colors',
-                        active ? 'border-[#C8DDF7] bg-[#EAF2FF] shadow-[inset_3px_0_#3975BF] dark:border-blue-300/15 dark:bg-blue-300/10' : 'hover:border-[#E5EBF3] hover:bg-[#F8FAFD] dark:hover:border-white/10 dark:hover:bg-white/[0.025]',
+                        'flex w-full flex-col gap-2 rounded-[10px] border px-3 py-3 transition-colors',
+                        active ? 'border-[#C8DDF7] bg-[#EAF2FF] shadow-[inset_3px_0_#3975BF] dark:border-blue-300/15 dark:bg-blue-300/10' : 'border-transparent hover:border-[#E5EBF3] hover:bg-[#F8FAFD] dark:hover:border-white/10 dark:hover:bg-white/[0.025]',
                       )}
                     >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-[10px] text-muted-foreground">{req.id}</span>
-                          <span className="rounded-md border border-[#E3EAF2] bg-[#F7F9FC] px-1.5 py-0.5 text-[10px] font-medium text-[#526984] dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
-                            {req.category}
-                          </span>
+                      <button type="button" onClick={() => selectFromList(req.id)} className="flex w-full flex-col gap-2 text-left">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-[10px] text-muted-foreground">{req.id}</span>
+                            <span className="rounded-md border border-[#E3EAF2] bg-[#F7F9FC] px-1.5 py-0.5 text-[10px] font-medium text-[#526984] dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
+                              {req.category}
+                            </span>
+                          </div>
+                          <StatusBadge status={norm} />
                         </div>
-                        <StatusBadge status={norm} />
-                      </div>
-                      <p className="text-[13px] font-semibold leading-snug text-[#172B46] dark:text-slate-100">{req.text}</p>
-                      {req.source_quote && (
-                        <p className="flex items-start gap-1.5 rounded-md border border-[#E3EAF2] bg-[#F8FAFD] px-2.5 py-1.5 text-[11px] italic leading-relaxed text-[#526984] dark:border-white/10 dark:bg-white/[0.025] dark:text-slate-400">
-                          <Quote className="mt-0.5 size-3 shrink-0 text-[#3975BF]" aria-hidden="true" />
-                          <span>&ldquo;{req.source_quote}&rdquo;</span>
-                        </p>
-                      )}
-                      {(req.source_refs ?? []).length > 0 && (
-                        <span className="flex flex-wrap gap-1">
-                          {(req.source_refs ?? []).map((ref, refIdx) => (
+                        <p className="text-[13px] font-semibold leading-snug text-[#172B46] dark:text-slate-100">{req.text}</p>
+                        {displayQuote && (
+                          <p className="flex items-start gap-1.5 rounded-md border border-[#E3EAF2] bg-[#F8FAFD] px-2.5 py-1.5 text-[11px] italic leading-relaxed text-[#526984] dark:border-white/10 dark:bg-white/[0.025] dark:text-slate-400">
+                            <Quote className="mt-0.5 size-3 shrink-0 text-[#3975BF]" aria-hidden="true" />
+                            <span className="line-clamp-2">&ldquo;{displayQuote}&rdquo;</span>
+                          </p>
+                        )}
+                        {req.reason && <p className="text-[11px] leading-relaxed text-[#64748B] dark:text-slate-400">{req.reason}</p>}
+                      </button>
+                      {(primary || displayQuote) && (
+                        <div className="flex flex-wrap items-center gap-1">
+                          {primary && (
                             <button
-                              key={`${ref.source_id}-${refIdx}`}
                               type="button"
-                              onClick={(e) => { e.stopPropagation(); setSourceFilter(ref.source_id) }}
-                              title={ref.quote ?? undefined}
-                              className="rounded border border-[#DCE5F2] bg-[#F8FAFD] px-1.5 py-0.5 text-[10px] font-medium text-[#315C91] hover:bg-[#EAF2FF] dark:border-white/10 dark:bg-white/5 dark:text-blue-200"
+                              onClick={() => setSourceFilter(primary.source_id)}
+                              title={primary.locator ?? undefined}
+                              className="inline-flex max-w-full items-center gap-1 rounded border border-[#DCE5F2] bg-[#F8FAFD] px-1.5 py-0.5 text-[10px] font-medium text-[#315C91] hover:bg-[#EAF2FF] dark:border-white/10 dark:bg-white/5 dark:text-blue-200"
                             >
-                              {ref.source_name}{ref.locator ? ` · ${ref.locator}` : ''}
+                              <span className="truncate">{shortSourceTitle(primary.source_name, primary.source_type)}</span>
+                              {primary.locator && <span className="shrink-0 text-muted-foreground">{primary.locator}</span>}
                             </button>
-                          ))}
-                        </span>
+                          )}
+                          {orderedRefs.length > 1 && <span className="text-[10px] text-muted-foreground">+{orderedRefs.length - 1} source{orderedRefs.length - 1 === 1 ? '' : 's'}</span>}
+                          <details className="w-full">
+                            <summary className="cursor-pointer select-none text-[10px] font-medium text-[#315C91] hover:underline dark:text-blue-300">View source context &rarr;</summary>
+                            <div className="mt-1.5 space-y-1.5 rounded-md border border-[#E3EAF2] bg-[#F8FAFD] p-2 dark:border-white/10 dark:bg-white/[0.025]">
+                              {orderedRefs.length === 0 && displayQuote && <p className="whitespace-pre-wrap break-words text-[10px] italic text-[#526984] dark:text-slate-400">&ldquo;{displayQuote}&rdquo;</p>}
+                              {orderedRefs.map((ref, refIdx) => (
+                                <div key={`${ref.source_id}-${refIdx}`} className="space-y-0.5">
+                                  <p className="text-[10px] font-semibold text-[#315C91] dark:text-blue-200">{shortSourceTitle(ref.source_name, ref.source_type)}{ref.locator ? ` · ${ref.locator}` : ''}{sourceFilter !== 'all' && ref.source_id === sourceFilter ? ' · selected source' : ''}</p>
+                                  {ref.quote && <p className="whitespace-pre-wrap break-words text-[10px] italic leading-relaxed text-[#526984] dark:text-slate-400">&ldquo;{ref.quote}&rdquo;</p>}
+                                </div>
+                              ))}
+                            </div>
+                          </details>
+                        </div>
                       )}
-                      {req.reason && <p className="text-[11px] leading-relaxed text-[#64748B] dark:text-slate-400">{req.reason}</p>}
-                    </button>
+                    </div>
                   </li>
                 )
               })

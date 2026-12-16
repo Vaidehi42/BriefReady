@@ -6,6 +6,7 @@ import type { ClarificationQuestion } from '@/lib/api'
 import type { ClarificationLogEntry } from '@/lib/export'
 import type { ClientClarificationResponse, PublishedBrief } from '@/lib/supabase/client-portal-repository'
 import { cn } from '@/lib/utils'
+import { questionMatchesId, questionStableId, responseMatchesQuestion } from '@/lib/question-ids'
 import { ToolbarButton } from './panel'
 import { WorkspacePageBanner } from './workspace-page-banner'
 
@@ -116,6 +117,8 @@ export function Questions({
     onRecordClarification(
       {
         id: `${q.id}-${Date.now()}`,
+        questionId: questionStableId(q),
+        questionKey: q.qkey,
         question: getDisplayText(q),
         clientReply: trimmed,
         previousStatus: 'Unclear / Missing',
@@ -231,6 +234,9 @@ export function Questions({
                       const included = selectedIds[q.id] !== false
                       const isReplying = replyOpenId === q.id
                       const display = getDisplayText(q)
+                      const hasAcceptedPortalResponse = clientResponses.some(
+                        (r) => r.status === 'accepted' && responseMatchesQuestion(r, q, display),
+                      )
                       return (
                         <li key={q.id} className={cn('flex flex-col gap-2 px-4 py-3 sm:px-5', !included && 'opacity-55')}>
                           <div className="flex items-start gap-3">
@@ -267,11 +273,23 @@ export function Questions({
                                   </span>
                                 )}
                                 {(() => {
-                                  const portalResp = clientResponses.find((r) => r.questionId === q.id)
+                                  const matchingResponses = clientResponses
+                                    .filter((r) => responseMatchesQuestion(r, q, display))
+                                    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+                                  const portalResp =
+                                    matchingResponses.find((r) => r.status === 'accepted') ??
+                                    matchingResponses.find((r) => r.status === 'needs_clarification') ??
+                                    matchingResponses[0]
                                   const isShared = publishedBriefs.some((b) =>
-                                    b.sharedQuestions.some((sq) => sq.id === q.id),
+                                    b.sharedQuestions.some((sq) => questionMatchesId(q, sq.id) || sq.question === q.question),
                                   )
-                                  const hasManual = clarificationLog.some((l) => l.question === q.question)
+                                  const hasManual = clarificationLog.some(
+                                    (l) =>
+                                      questionMatchesId(q, l.questionId) ||
+                                      (Boolean(q.qkey) && l.questionKey === q.qkey) ||
+                                      l.question === q.question ||
+                                      l.question === display,
+                                  )
                                   const lifecycle = portalResp
                                     ? portalResp.status === 'accepted'
                                       ? 'Resolved'
@@ -306,47 +324,87 @@ export function Questions({
                                     if (isReplying) {
                                       setReplyOpenId(null)
                                     } else {
+                                      if (hasAcceptedPortalResponse) return
                                       const existing = clarificationLog.find(
-                                        (l) => l.id.startsWith(`${q.id}-`) || l.question === q.question || l.question === display,
+                                        (l) =>
+                                          questionMatchesId(q, l.questionId) ||
+                                          (Boolean(q.qkey) && l.questionKey === q.qkey) ||
+                                          l.id.startsWith(`${q.id}-`) ||
+                                          l.question === q.question ||
+                                          l.question === display,
                                       )
                                       setReplyDraft(existing?.clientReply ?? '')
                                       setReplyOpenId(q.id)
                                     }
                                     setReplyError(null)
                                   }}
-                                  className="inline-flex items-center gap-1 text-primary hover:underline"
+                                  className="inline-flex items-center gap-1 text-primary hover:underline disabled:cursor-default disabled:text-muted-foreground disabled:no-underline"
+                                  disabled={hasAcceptedPortalResponse}
                                 >
                                   <MessageSquarePlus className="size-3" aria-hidden="true" />
-                                  {isReplying
-                                    ? 'Cancel'
-                                    : clientResponses.some((r) => r.questionId === q.id)
-                                      ? 'Add supplementary information'
+                                  {hasAcceptedPortalResponse
+                                    ? 'Resolved — answer recorded'
+                                    : isReplying
+                                      ? 'Cancel'
                                       : 'Log client reply'}
                                 </button>
                               </div>
                               {(() => {
-                                const portalResp = clientResponses.find((r) => r.questionId === q.id)
-                                if (!portalResp) return null
+                                const matchingResponses = clientResponses
+                                  .filter((r) => responseMatchesQuestion(r, q, display))
+                                  .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+                                const manualLog = clarificationLog.find(
+                                  (l) =>
+                                    questionMatchesId(q, l.questionId) ||
+                                    (Boolean(q.qkey) && l.questionKey === q.qkey) ||
+                                    l.question === q.question ||
+                                    l.question === display,
+                                )
+                                if (matchingResponses.length === 0 && !manualLog) return null
                                 return (
-                                  <div
-                                    className={cn(
-                                      'mt-2 rounded-lg border bg-background/70 p-2.5 text-xs',
-                                      focusedQuestionId === q.id ? 'border-primary ring-1 ring-primary/30' : 'border-border',
+                                  <div className="mt-2 flex flex-col gap-2">
+                                    {matchingResponses.map((resp) => (
+                                      <div
+                                        key={resp.id}
+                                        className={cn(
+                                          'rounded-lg border bg-background/70 p-2.5 text-xs',
+                                          resp.status === 'accepted'
+                                            ? 'border-emerald-500/40 bg-emerald-500/5'
+                                            : questionMatchesId(q, focusedQuestionId)
+                                              ? 'border-primary ring-1 ring-primary/30'
+                                              : 'border-border',
+                                        )}
+                                      >
+                                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                                          <span>
+                                            Source: Client Portal · {new Date(resp.createdAt).toLocaleString()} ·{' '}
+                                            {resp.status === 'accepted'
+                                              ? 'Accepted'
+                                              : resp.status === 'needs_clarification'
+                                                ? 'Further clarification requested'
+                                                : 'Pending freelancer review'}
+                                          </span>
+                                          {onReviewInCollaboration && (
+                                            <button
+                                              type="button"
+                                              onClick={() => onReviewInCollaboration(resp.id)}
+                                              className="font-medium text-primary hover:underline"
+                                            >
+                                              {resp.status === 'accepted' ? 'View in Client Collaboration →' : 'Review in Client Collaboration →'}
+                                            </button>
+                                          )}
+                                        </div>
+                                        <p className="mt-1 text-foreground">{resp.answerText}</p>
+                                      </div>
+                                    ))}
+                                    {manualLog && (
+                                      <div className="rounded-lg border border-border bg-background/70 p-2.5 text-xs">
+                                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                                          <span>Recorded clarification · {manualLog.timestamp}</span>
+                                        </div>
+                                        <p className="mt-1 text-foreground">{manualLog.clientReply}</p>
+                                      </div>
                                     )}
-                                  >
-                                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                                      <span>Source: Client Portal · {new Date(portalResp.createdAt).toLocaleString()}</span>
-                                      {onReviewInCollaboration && (
-                                        <button
-                                          type="button"
-                                          onClick={() => onReviewInCollaboration(portalResp.id)}
-                                          className="font-medium text-primary hover:underline"
-                                        >
-                                          Review in Client Collaboration →
-                                        </button>
-                                      )}
-                                    </div>
-                                    <p className="mt-1 text-foreground">{portalResp.answerText}</p>
                                   </div>
                                 )
                               })()}
@@ -361,7 +419,7 @@ export function Questions({
                             </button>
                           </div>
 
-                          {isReplying && (
+                          {isReplying && !hasAcceptedPortalResponse && (
                             <div className="ml-8 flex flex-col gap-2 rounded-md border border-border bg-background/70 p-3">
                               <label htmlFor={`reply-${q.id}`} className="text-xs font-medium text-navy">
                                 Paste client&apos;s answer

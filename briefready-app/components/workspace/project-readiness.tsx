@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Check,
   ChevronRight,
+  FileText,
   HelpCircle,
   Lock,
   ShieldAlert,
@@ -24,6 +25,10 @@ export interface ProjectReadinessProps {
   unresolvedContradictions: Contradiction[]
   unansweredHighQuestions: ClarificationQuestion[]
   clearedCount: number
+  documentation?: { ready: boolean; label: string; detail: string }
+  development?: { ready: boolean; label: string; detail: string }
+  clientApproval?: { ready: boolean; label: string; detail: string }
+  missingDecisionCount?: number
   onNavigate: (tab: WorkflowTab) => void
 }
 
@@ -44,12 +49,15 @@ export function ProjectReadiness({
   unresolvedContradictions,
   unansweredHighQuestions,
   clearedCount,
+  documentation,
+  development,
+  clientApproval,
   onNavigate,
 }: ProjectReadinessProps) {
   const [filter, setFilter] = useState<FilterKey>('all')
   const [expanded, setExpanded] = useState(false)
 
-  const isReady = unresolvedContradictions.length === 0 && unansweredHighQuestions.length === 0
+  const isReady = unresolvedContradictions.length === 0 && unansweredHighQuestions.length === 0 && Boolean(documentation?.ready ?? true)
 
   const industryBlockers = useMemo(
     () => unansweredHighQuestions.filter((q) => q.qkey?.startsWith('industry:')),
@@ -182,6 +190,43 @@ export function ProjectReadiness({
           </div>
         </div>
       </section>
+
+      {documentation && development && clientApproval && (
+        <section aria-label="Readiness dimensions" className="grid gap-3 sm:grid-cols-3">
+          {[documentation, development, clientApproval].map((dimension) => (
+            <div
+              key={dimension.label}
+              className={cn(
+                'rounded-xl border p-4 shadow-xs',
+                dimension.ready
+                  ? 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-900/50 dark:bg-emerald-950/25'
+                  : 'border-[#F4C7CA] bg-white dark:border-red-900/40 dark:bg-card',
+              )}
+            >
+              <div className="flex items-center gap-2">
+                {dimension.ready ? (
+                  <ShieldCheck className="size-4 text-emerald-600" aria-hidden="true" />
+                ) : (
+                  <Lock className="size-4 text-[#B42318]" aria-hidden="true" />
+                )}
+                <h3 className="text-xs font-bold text-foreground">{dimension.label}</h3>
+              </div>
+              <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{dimension.detail}</p>
+            </div>
+          ))}
+        </section>
+      )}
+
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={() => onNavigate('exports')}
+          className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90"
+        >
+          <FileText className="size-3.5" aria-hidden="true" />
+          Open final report
+        </button>
+      </div>
 
       {/* Status Alert Card */}
       <section

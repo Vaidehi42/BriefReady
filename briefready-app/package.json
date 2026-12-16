@@ -9,7 +9,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --import tsx --test tests/engine.test.mjs tests/scope-comparison.test.mjs tests/feature-expansion.test.mjs tests/persistence.test.mjs"
+    "test": "node --import tsx --test tests/engine.test.mjs tests/scope-comparison.test.mjs tests/feature-expansion.test.mjs tests/persistence.test.mjs tests/final-correction.test.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",

@@ -1,5 +1,5 @@
 import type { AnalyzeResponse, Brief, BriefField, BriefSection, ClarificationQuestion, Contradiction, RequirementItem } from './api'
-import type { SourceRef, SourceType } from './source-types'
+import { shortSourceTitle, type SourceRef, type SourceType } from './source-types'
 
 export interface AnalysisSource {
   id: string
@@ -67,24 +67,34 @@ export function buildCombinedText(sources: AnalysisSource[]): { text: string; sp
   return { text: text.trim(), spans }
 }
 
+function locateQuote(sourceText: string, quote: string | null): { start: number; end: number; text: string } | null {
+  if (!quote) return null
+  const idx = sourceText.indexOf(quote)
+  if (idx >= 0) return { start: idx, end: idx + quote.length, text: quote }
+  const trimmed = quote.trim()
+  if (!trimmed) return null
+  const flexible = trimmed
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/\s+/g, '\\s+')
+    .replace(/["“”]/g, '["“”]')
+    .replace(/['‘’]/g, "['‘’]")
+  const match = new RegExp(flexible, 'i').exec(sourceText)
+  if (!match) return null
+  return { start: match.index, end: match.index + match[0].length, text: match[0] }
+}
+
 function combinedOffsets(spans: SourceSpan[], sourceId: string, quote: string | null): { start: number | null; end: number | null } {
   const span = spans.find((s) => s.id === sourceId)
   if (!span || !quote) return { start: null, end: null }
-  let idx = span.text.indexOf(quote)
-  if (idx < 0) {
-    const sq = quote.replace(/["“”]/g, '"').trim()
-    idx = span.text.indexOf(sq)
-    if (idx < 0) return { start: null, end: null }
-    return { start: span.start + idx, end: span.start + idx + sq.length }
-  }
-  return { start: span.start + idx, end: span.start + idx + quote.length }
+  const located = locateQuote(span.text, quote)
+  if (!located) return { start: null, end: null }
+  return { start: span.start + located.start, end: span.start + located.end }
 }
 
 export function locatorForQuote(sourceText: string, quote: string | null): string | null {
-  if (!quote) return null
-  const idx = sourceText.indexOf(quote)
-  if (idx < 0) return null
-  const before = sourceText.slice(0, idx)
+  const located = locateQuote(sourceText, quote)
+  if (!located) return null
+  const before = sourceText.slice(0, located.start)
   const pageMatches = [...before.matchAll(/\[Page\s+(\d+)\]/gi)]
   if (pageMatches.length > 0) return `Page ${pageMatches[pageMatches.length - 1][1]}`
   const paraMatches = [...before.matchAll(/\[Paragraph\s+(\d+)\]/gi)]
@@ -139,13 +149,124 @@ function strongerStatus(a: RequirementItem['status'], b: RequirementItem['status
   return (STATUS_RANK[b] ?? 0) > (STATUS_RANK[a] ?? 0) ? b : a
 }
 
-function isTopicSatisfied(merged: RequirementItem[], topic: string): boolean {
-  return merged.some(
-    (item) =>
-      item.status === 'Confirmed' &&
-      Boolean(item.source_quote) &&
-      topicKey(item.category, item.text) === topic,
-  )
+type ItemMeta = RequirementItem & { key?: string | null; field?: string | null; value?: string | null; qkey?: string | null }
+const metaOf = (item: RequirementItem): ItemMeta => item as ItemMeta
+
+/** Only an equivalent confirmed decision resolves a missing one; shared keywords are not enough. */
+function resolvesMissing(missing: RequirementItem, confirmed: RequirementItem): boolean {
+  const m = metaOf(missing)
+  const c = metaOf(confirmed)
+  const key = m.key || ''
+  const family = missingFamily(missing)
+  if (c.status !== 'Confirmed') return false
+  if (family === 'payments') return /\b(?:stripe|paypal|razorpay)\b/i.test(`${c.text} ${c.value ?? ''}`)
+  if (family === 'cms') return c.key === 'feature:Admin panel / CMS' || c.key === 'feature:Product management (admin)'
+  if (family === 'content') return c.field === 'content' || c.key === 'content' || /provided by the (?:client|builder)/i.test(c.text)
+  if (family === 'hosting') return c.field === 'hosting' || c.key === 'hosting'
+  if (family === 'technology') return c.field === 'technology' || c.key === 'technology'
+  if (family === 'deadline') return c.field === 'deadline' || c.category === 'Deadline'
+  if (family === 'budget') return c.field === 'budget' || c.key === 'budget'
+  if (family === 'pages') return c.field === 'pages' || c.key === 'pages'
+  if (family === 'audience') return c.field === 'audience' || c.key === 'audience'
+  if (family === 'success') return c.field === 'success' || c.key === 'success'
+  if (family === 'design') return c.field === 'design' || c.key === 'design'
+  if (family === 'deliverable') return c.field === 'deliverables' || c.key === 'deliverable'
+  if (key.startsWith('industry:')) return c.key === key && Boolean(c.source_quote)
+  return false
+}
+
+function missingFamily(item: RequirementItem): string {
+  const m = metaOf(item)
+  const hay = `${m.key ?? ''} ${item.text}`.toLowerCase()
+  if (/payment.*(?:provider|currenc)|provider.*payment/.test(hay)) return 'payments'
+  if (/content.*(?:owner|who provides|provides text)|who provides text/.test(hay)) return 'content'
+  if (/hosting|domain/.test(hay)) return 'hosting'
+  if (/platform|tech(?:nology| stack)/.test(hay)) return 'technology'
+  if (/audience|target users/.test(hay)) return 'audience'
+  if (/definition of done|success criteria/.test(hay)) return 'success'
+  if (/design direction|examples, colours/.test(hay)) return 'design'
+  if (/catalogue|number of products|product data/.test(hay)) return 'products'
+  if (/user accounts|roles|sign up/.test(hay)) return 'roles'
+  if (/what should be built|deliverable/.test(hay)) return 'deliverable'
+  if (/shipping|fulfil/.test(hay)) return 'shipping'
+  if (/revisions|change rounds/.test(hay)) return 'revisions'
+  if (/support|maintenance/.test(hay)) return 'support'
+  if (item.category === 'Deadline' || /deadline/.test(hay)) return 'deadline'
+  if (/budget|amount|price/.test(hay) || item.category === 'Budget') return 'budget'
+  return m.key || hay
+}
+
+function questionFamily(q: Pick<ClarificationQuestion, 'qkey' | 'question'>): string {
+  const qk = (q.qkey || '').toLowerCase()
+  if (qk.startsWith('conflict:')) return qk
+  if (/payment provider|payment.*currenc/i.test(q.question)) return 'payments'
+  if (/who will (?:provide|write).*(?:copy|text|images|content|logo)|website content/i.test(q.question)) return 'content'
+  if (/design|example sites|look as/i.test(q.question) && /(?:design)/i.test(`${qk} ${q.question}`)) return 'design'
+  if (/hosting|domain name/i.test(q.question)) return 'hosting'
+  if (/platform|tech stack/i.test(q.question)) return 'technology'
+  if (/how many products|catalogue/i.test(q.question)) return 'products'
+  if (/target users|who will use this/i.test(q.question)) return 'audience'
+  if (/definition of done|finished|know the work/i.test(q.question)) return 'success'
+  if (/sign up|account types|roles/i.test(q.question)) return 'roles'
+  if (qk.startsWith('vague:')) return qk
+  return qk || normText(q.question)
+}
+
+function unresolvedFamily(item: RequirementItem): string {
+  if (item.category === 'Deadline') return 'deadline'
+  if (item.category === 'Budget') return 'budget'
+  return missingFamily(item)
+}
+
+const POSITIONAL_KEY = /^(?:date|rel|vague|explicit|cons|ref):/
+
+function stableKey(item: RequirementItem): string | null {
+  const key = metaOf(item).key || ''
+  if (!key || POSITIONAL_KEY.test(key) || key.startsWith('industry:')) return null
+  return key
+}
+
+function mergeCompatible(a: RequirementItem, b: RequirementItem): boolean {
+  const qa = normText(a.source_quote || '')
+  const qb = normText(b.source_quote || '')
+  if (qa && qb && qa === qb) return true
+  const missingA = a.status === 'Missing'
+  const missingB = b.status === 'Missing'
+  if (missingA !== missingB) {
+    const missing = missingA ? a : b
+    const other = missingA ? b : a
+    return resolvesMissing(missing, other)
+  }
+  const ka = stableKey(a)
+  const kb = stableKey(b)
+  if (ka && kb && ka === kb) {
+    const va = metaOf(a).value
+    const vb = metaOf(b).value
+    if (va && vb && normText(String(va)) !== normText(String(vb))) return false
+    return true
+  }
+  if (a.category !== b.category) return false
+  if (normText(a.text) === normText(b.text)) return true
+  const va = String(metaOf(a).value ?? '').replace(/[^\d]/g, '')
+  const vb = String(metaOf(b).value ?? '').replace(/[^\d]/g, '')
+  if (va && vb && va !== vb) return false
+  return similarity(a.text, b.text) >= 0.88
+}
+
+function decisionKeyOf(item: RequirementItem): string | null {
+  const m = metaOf(item)
+  if (m.field === 'deliverables' || m.key === 'deliverable') return 'deliverable'
+  if (m.field === 'pages' || m.key === 'pages') return 'pages'
+  if (m.field === 'deadline' || /^date:/.test(m.key || '')) return 'deadline'
+  if (m.field === 'budget' || m.key === 'budget') return 'budget'
+  if (m.field === 'content' || m.key === 'content') return 'content'
+  if (m.field === 'hosting' || m.key === 'hosting') return 'hosting'
+  if (m.field === 'technology' || m.key === 'technology') return 'technology'
+  if (m.field === 'audience' || m.key === 'audience') return 'audience'
+  if (m.field === 'success' || m.key === 'success') return 'success'
+  if (m.field === 'design' || m.key === 'design') return 'design'
+  if (m.key === 'feature:Admin panel / CMS' || m.key === 'feature:Product management (admin)') return 'cms'
+  return m.key && !POSITIONAL_KEY.test(m.key) ? m.key : null
 }
 
 function uniqueRefs(refs: SourceRef[]): SourceRef[] {
@@ -160,41 +281,60 @@ function uniqueRefs(refs: SourceRef[]): SourceRef[] {
   return out
 }
 
+const MONTHS: Record<string, number> = { january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8, september: 9, october: 10, november: 11, december: 12 }
+
+function factDate(sentence: string): string | null {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const dmy = /\b(\d{1,2})\s+(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{4})\b/i.exec(sentence)
+  if (dmy) return `${dmy[3]}-${pad(MONTHS[dmy[2].toLowerCase()])}-${pad(Number(dmy[1]))}`
+  const mdy = /\b(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{1,2}),?\s+(\d{4})\b/i.exec(sentence)
+  if (mdy) return `${mdy[3]}-${pad(MONTHS[mdy[1].toLowerCase()])}-${pad(Number(mdy[2]))}`
+  return null
+}
+
 function extractFacts(sources: AnalysisSource[]): Array<{ sourceId: string; sourceName: string; topic: string; value: string; quote: string }> {
   const facts: Array<{ sourceId: string; sourceName: string; topic: string; value: string; quote: string }> = []
   for (const source of sources) {
-    const sentences = source.text
-      .replace(/\r\n?/g, '\n')
-      .split(/(?<=[.!?])\s+|\n+/)
-      .map((s) => s.trim())
-      .filter(Boolean)
-    for (const sentence of sentences) {
-      const money = /(?:₹|rs\.?|inr|\$|€|£)\s*([\d,]+(?:\.\d+)?)/i.exec(sentence)
-      if (money) {
-        const raw = money[0].toLowerCase()
-        const value = parseFloat(money[1].replace(/,/g, ''))
-        if (!Number.isNaN(value)) {
-          facts.push({ sourceId: source.id, sourceName: source.name, topic: 'Project budget', value: `amount:${value}`, quote: sentence })
-          void raw
+    const sourceName = shortSourceTitle(source.name, source.type, source.text)
+    const lines = source.text.replace(/\r\n?/g, '\n').split('\n')
+    const seenTopicValue = new Set<string>()
+    for (const line of lines) {
+      if (/^\s*(?:from|to|cc|bcc|date|sent|subject|reply-to):/i.test(line)) continue
+      if (/^\s*source\s+\d+\s*[·:|-]/i.test(line)) continue
+      const sentences = line.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean)
+      for (const sentence of sentences) {
+        const push = (topic: string, value: string, quote = sentence) => {
+          if (seenTopicValue.has(`${topic}|${value}`)) return
+          const located = locateQuote(source.text, quote)
+          const verifiedQuote = located ? located.text : quote
+          seenTopicValue.add(`${topic}|${value}`)
+          facts.push({ sourceId: source.id, sourceName, topic, value, quote: verifiedQuote })
         }
-      }
-      const pages = /\b(\d{1,3})\s+pages?\b/i.exec(sentence)
-      if (pages) {
-        facts.push({ sourceId: source.id, sourceName: source.name, topic: 'Page count', value: `pages:${Number(pages[1])}`, quote: sentence })
-      }
-      if (/\bcash on delivery\b|\bcod\b/i.test(sentence)) {
-        facts.push({ sourceId: source.id, sourceName: source.name, topic: 'Payment method', value: 'cod', quote: sentence })
-      } else if (/\bonline[- ]only\b|\bonline payments? only\b|\bonly online payments?\b|\bonly online\b/i.test(sentence)) {
-        facts.push({ sourceId: source.id, sourceName: source.name, topic: 'Payment method', value: 'online-only', quote: sentence })
-      }
-      const duration = /\b(?:deadline|timeline|delivery|within|in)\b[^.]*?\b(\d+)\s+(days?|weeks?|months?)\b/i.exec(sentence)
-      if (duration) {
-        const units = duration[2].toLowerCase().replace(/s$/, '')
-        facts.push({ sourceId: source.id, sourceName: source.name, topic: 'Delivery deadline', value: `duration:${duration[1]}:${units}`, quote: sentence })
-      }
-      const platform = /\b(wordpress|shopify|webflow|wix|squarespace)\b/i.exec(sentence)
-      if (platform) {
-        facts.push({ sourceId: source.id, sourceName: source.name, topic: 'Platform', value: `platform:${platform[1].toLowerCase()}`, quote: sentence })
+        const money = /(?:₹|rs\.?|inr|\$|€|£)\s*([\d,]+(?:\.\d+)?)/i.exec(sentence)
+        if (money && /\b(?:budget|price|cost|total|amount|fee)\b/i.test(sentence)) {
+          const value = parseFloat(money[1].replace(/,/g, ''))
+          if (!Number.isNaN(value)) push('Project budget', `amount:${value}`)
+        }
+        const pages = /\b(\d{1,3})\s+pages?\b/i.exec(sentence)
+        if (pages) push('Page count', `pages:${Number(pages[1])}`)
+        const codMention = /\bcash\s+on\s+delivery\b|\bcod\b/i.test(sentence)
+        const codNegated = /\b(?:not\s+(?:allowed|accepted|supported|available)|no\s+(?:cod|cash\s+on\s+delivery)|(?:don'?t|do\s+not|won'?t|will\s+not)\s+(?:accept|allow|support|offer))\b/i.test(sentence)
+        const onlineOnly = /\b(?:online\s+(?:prepaid\s+)?payments?\s+(?:are|is)\s+the\s+only\s+accepted\s+(?:payment\s+)?method|online\s+prepaid\s+payments?\s+only|online[- ]only\b|online\s+payments?\s+only|only\s+online\s+payments?\s+only|only\s+online\s+payments?|prepaid[- ]only|no\s+cod|no\s+cash\s+on\s+delivery|cash\s+on\s+delivery(?:\s*\(cod\))?\s+is\s+not\s+allowed)\b/i.test(sentence)
+        if (codMention && !codNegated) push('Payment method', 'cod')
+        if (onlineOnly) push('Payment method', 'online-only')
+        const duration = /\b(?:deadline|timeline|delivery|within|in)\b[^.]*?\b(\d+)\s+(days?|weeks?|months?)\b/i.exec(sentence)
+        if (duration) {
+          const units = duration[2].toLowerCase().replace(/s$/, '')
+          push('Delivery deadline', `duration:${duration[1]}:${units}`)
+        }
+        const date = factDate(sentence)
+        if (date) {
+          const isMeta = /\b(?:document|brief|dated|source\s*\d+|version|meeting|call|workshop|email\s+(?:was\s+)?(?:sent|dated)|sent\s+on|fictional\s+test\s+data)\b/i.test(sentence)
+          const isDeadline = /\b(?:deadline|deliver(?:y|ed)?|launch|go[\s-]?live|due|by|complete(?:d)?|finish(?:ed)?|handover|milestone)\b/i.test(sentence)
+          if (!isMeta && isDeadline) push('Delivery deadline', `date:${date}`)
+        }
+        const platform = /\b(wordpress|shopify|webflow|wix|squarespace)\b/i.exec(sentence)
+        if (platform) push('Platform', `platform:${platform[1].toLowerCase()}`)
       }
     }
   }
@@ -220,21 +360,23 @@ function detectCrossSourceContradictions(
         if (out.some((c) => c.topic === topic && c.quote_a === a.quote && c.quote_b === b.quote)) continue
         const offsetsA = combinedOffsets(spans, a.sourceId, a.quote)
         const offsetsB = combinedOffsets(spans, b.sourceId, b.quote)
+        const sourceA = sources.find((s) => s.id === a.sourceId)
+        const sourceB = sources.find((s) => s.id === b.sourceId)
         const refA: SourceRef = {
           source_id: a.sourceId,
-          source_name: a.sourceName,
-          source_type: sources.find((s) => s.id === a.sourceId)?.type ?? 'text',
+          source_name: shortSourceTitle(sourceA?.name ?? a.sourceName, sourceA?.type ?? 'text', sourceA?.text ?? ''),
+          source_type: sourceA?.type ?? 'text',
           quote: a.quote,
-          locator: locatorForQuote(sources.find((s) => s.id === a.sourceId)?.text ?? '', a.quote),
+          locator: locatorForQuote(sourceA?.text ?? '', a.quote),
           char_start: offsetsA.start,
           char_end: offsetsA.end,
         }
         const refB: SourceRef = {
           source_id: b.sourceId,
-          source_name: b.sourceName,
-          source_type: sources.find((s) => s.id === b.sourceId)?.type ?? 'text',
+          source_name: shortSourceTitle(sourceB?.name ?? b.sourceName, sourceB?.type ?? 'text', sourceB?.text ?? ''),
+          source_type: sourceB?.type ?? 'text',
           quote: b.quote,
-          locator: locatorForQuote(sources.find((s) => s.id === b.sourceId)?.text ?? '', b.quote),
+          locator: locatorForQuote(sourceB?.text ?? '', b.quote),
           char_start: offsetsB.start,
           char_end: offsetsB.end,
         }
@@ -270,7 +412,11 @@ function mergeBriefs(parts: SourcePart[], mergedItems: RequirementItem[], source
   const quoteToMergedId = new Map<string, string>()
   for (const item of mergedItems) {
     if (item.source_quote) quoteToMergedId.set(item.source_quote, item.id)
+    for (const ref of item.source_refs ?? []) {
+      if (ref.quote) quoteToMergedId.set(ref.quote, item.id)
+    }
   }
+  const mergedById = new Map(mergedItems.map((item) => [item.id, item]))
 
   const sectionOrder: string[] = []
   const sections = new Map<string, { heading: string; fields: Map<string, BriefField> }>()
@@ -289,20 +435,25 @@ function mergeBriefs(parts: SourcePart[], mergedItems: RequirementItem[], source
           .map((id) => oldItems.get(id))
           .map((item) => (item?.source_quote ? quoteToMergedId.get(item.source_quote) : undefined))
           .filter((id): id is string => Boolean(id))
+        const mappedItems = mappedIds.map((id) => mergedById.get(id)).filter((item): item is RequirementItem => Boolean(item))
+        const hasConflict = mappedItems.some((item) => item.status === 'Unclear' && /Conflicting evidence/i.test(item.reason || ''))
+        const incoming: BriefField = hasConflict
+          ? { ...field, status: 'Unclear', value: 'Conflicting sources: to be confirmed' }
+          : field
         const existing = target.fields.get(field.id)
         if (!existing) {
           target.fields.set(field.id, {
-            ...field,
+            ...incoming,
             source_item_ids: Array.from(new Set(mappedIds)),
           })
           continue
         }
         const existingRank = STATUS_RANK[existing.status] ?? 0
-        const nextRank = STATUS_RANK[field.status] ?? 0
+        const nextRank = STATUS_RANK[incoming.status] ?? 0
         const sourceItemIds = Array.from(new Set([...existing.source_item_ids, ...mappedIds]))
         if (nextRank > existingRank) {
-          target.fields.set(field.id, { ...field, source_item_ids: sourceItemIds })
-        } else if (existing.value === field.value || existing.status === 'Confirmed') {
+          target.fields.set(field.id, { ...incoming, source_item_ids: sourceItemIds })
+        } else if (existing.value === incoming.value || existing.status === 'Confirmed') {
           target.fields.set(field.id, { ...existing, source_item_ids: sourceItemIds })
         }
       }
@@ -361,66 +512,84 @@ export function mergeSourceAnalyses(sources: AnalysisSource[], parts: SourcePart
   }
 
   const working: WorkingItem[] = []
+  const validSourceIds = new Set(sources.map((s) => s.id))
 
   for (const part of parts) {
     const source = sources.find((s) => s.id === part.sourceId)
     const sourceType = source?.type ?? part.sourceType
+    const sourceTitle = shortSourceTitle(part.sourceName, sourceType, part.sourceText)
     for (const raw of part.result.items) {
-      const quote = raw.source_quote
-      const ref: SourceRef | null = quote
-        ? (() => {
-            const offsets = combinedOffsets(spans, part.sourceId, quote)
-            return {
-              source_id: part.sourceId,
-              source_name: part.sourceName,
-              source_type: sourceType,
-              quote,
-              locator: locatorForQuote(part.sourceText, quote),
-              char_start: offsets.start,
-              char_end: offsets.end,
+      let quote = raw.source_quote
+      let rawItem: RequirementItem = raw
+      let ref: SourceRef | null = null
+      const located = quote ? locateQuote(part.sourceText, quote) : null
+      if (quote) {
+        if (!located || !validSourceIds.has(part.sourceId)) {
+          if (raw.status === 'Confirmed') {
+            rawItem = {
+              ...raw,
+              status: 'Unclear',
+              source_quote: null,
+              reason: 'The supporting quote could not be verified in the extracted source text, so this is not treated as confirmed.',
             }
-          })()
-        : null
+          }
+          quote = null
+        } else {
+          quote = located.text
+          const offsets = combinedOffsets(spans, part.sourceId, quote)
+          ref = {
+            source_id: part.sourceId,
+            source_name: sourceTitle,
+            source_type: sourceType,
+            quote,
+            locator: locatorForQuote(part.sourceText, quote),
+            char_start: offsets.start,
+            char_end: offsets.end,
+          }
+        }
+      }
 
-      const topic = topicKey(raw.category, raw.text)
+      const topic = topicKey(rawItem.category, rawItem.text)
       const match = working.find((entry) => {
-        const a = entry.item
-        if (quote && entry.refs.some((r) => r.quote === quote)) return true
-        const sameCategory = a.category === raw.category
-        const sim = similarity(a.text, raw.text)
-        if (sim >= 0.78) return true
-        if (sameCategory && sim >= 0.5) return true
-        if (topic && entry.topics.includes(topic) && sim >= 0.35) return true
-        return false
+        if (quote && entry.refs.some((r) => r.quote === quote && r.source_id === part.sourceId)) return true
+        return mergeCompatible(entry.item, rawItem)
       })
 
       if (match) {
         const prev = match.item
-        const nextStatus = strongerStatus(prev.status, raw.status)
-        // A missing decision from one source is resolved if another source confirms the same topic.
-        const resolvedByOther =
-          prev.status === 'Missing' && raw.status === 'Confirmed' && Boolean(quote)
-        const keepRaw = resolvedByOther || (STATUS_RANK[raw.status] ?? 0) > (STATUS_RANK[prev.status] ?? 0)
-        const mergedItem: RequirementItem = keepRaw
-          ? {
-              ...raw,
-              id: prev.id,
-              status: resolvedByOther ? 'Confirmed' : nextStatus,
-              source_quote: quote ?? prev.source_quote,
-              source_refs: uniqueRefs([...(prev.source_refs ?? []), ...(ref ? [ref] : [])]),
-            }
-          : {
-              ...prev,
-              status: nextStatus,
-              source_refs: uniqueRefs([...(prev.source_refs ?? []), ...(ref ? [ref] : [])]),
-            }
+        const nextStatus = strongerStatus(prev.status, rawItem.status)
+        const keepRaw = (STATUS_RANK[rawItem.status] ?? 0) > (STATUS_RANK[prev.status] ?? 0)
+        let mergedItem: RequirementItem
+        if (prev.status === 'Missing' && rawItem.status === 'Confirmed' && resolvesMissing(prev, rawItem)) {
+          mergedItem = {
+            ...rawItem,
+            id: prev.id,
+            status: 'Confirmed',
+            source_quote: quote ?? rawItem.source_quote,
+            source_refs: uniqueRefs([...(prev.source_refs ?? []), ...(ref ? [ref] : [])]),
+          }
+        } else if (keepRaw) {
+          mergedItem = {
+            ...rawItem,
+            id: prev.id,
+            status: nextStatus,
+            source_quote: quote ?? rawItem.source_quote,
+            source_refs: uniqueRefs([...(prev.source_refs ?? []), ...(ref ? [ref] : [])]),
+          }
+        } else {
+          mergedItem = {
+            ...prev,
+            status: nextStatus,
+            source_refs: uniqueRefs([...(prev.source_refs ?? []), ...(ref ? [ref] : [])]),
+          }
+        }
         match.item = mergedItem
         if (ref) match.refs = uniqueRefs([...match.refs, ref])
         if (topic && !match.topics.includes(topic)) match.topics.push(topic)
       } else {
         working.push({
           item: {
-            ...raw,
+            ...rawItem,
             source_refs: ref ? [ref] : [],
           },
           refs: ref ? [ref] : [],
@@ -430,22 +599,29 @@ export function mergeSourceAnalyses(sources: AnalysisSource[], parts: SourcePart
     }
   }
 
-  // Drop missing items whose topic is confirmed by another source, and merge duplicate missing items.
-  const confirmedTopics = new Set<string>()
-  for (const entry of working) {
-    if (entry.item.status === 'Confirmed' && entry.item.source_quote) {
-      for (const t of entry.topics) confirmedTopics.add(t)
-    }
-  }
+  // Drop a missing decision only when another source confirms the same decision, then merge true duplicates.
+  const confirmedEntries = working.filter(
+    (entry) => entry.item.status === 'Confirmed' && Boolean(entry.item.source_quote || entry.refs.length > 0),
+  )
   const filteredWorking: WorkingItem[] = []
   for (const entry of working) {
-    if (entry.item.status === 'Missing' && entry.topics.some((t) => confirmedTopics.has(t))) continue
+    if (entry.item.status === 'Missing') {
+      const resolved = confirmedEntries.some(
+        (confirmed) => confirmed !== entry && resolvesMissing(entry.item, confirmed.item),
+      )
+      if (resolved) continue
+      const family = missingFamily(entry.item)
+      const alreadyDescribed = working.some(
+        (other) => other !== entry && other.item.status === 'Unclear' && missingFamily(other.item) === family &&
+          ['hosting', 'content', 'technology', 'audience', 'success'].includes(family),
+      )
+      if (alreadyDescribed) continue
+    }
     const duplicate = filteredWorking.find(
       (existing) =>
         existing.item.status === entry.item.status &&
-        (similarity(existing.item.text, entry.item.text) >= 0.75 ||
-          (entry.topics.length > 0 && existing.topics.some((t) => entry.topics.includes(t)) && entry.item.status !== 'Confirmed')) &&
-        existing.item.category === entry.item.category,
+        (existing.item.category === entry.item.category || (existing.item.status === 'Missing' && entry.item.status === 'Missing' && missingFamily(existing.item) === missingFamily(entry.item))) &&
+        (mergeCompatible(existing.item, entry.item) || (existing.item.status === 'Missing' && entry.item.status === 'Missing' && missingFamily(existing.item) === missingFamily(entry.item))),
     )
     if (duplicate) {
       duplicate.refs = uniqueRefs([...duplicate.refs, ...entry.refs])
@@ -471,22 +647,23 @@ export function mergeSourceAnalyses(sources: AnalysisSource[], parts: SourcePart
       char_end: first?.char_end ?? null,
     }
   })
-  void isTopicSatisfied
 
   // Contradictions: per-source + cross-source, retaining provenance.
   const contradictions: Contradiction[] = []
   for (const part of parts) {
     for (const raw of part.result.contradictions) {
       const findRef = (quote: string): SourceRef | null => {
-        if (!quote) return null
-        const offsets = combinedOffsets(spans, part.sourceId, quote)
+        if (!quote || !validSourceIds.has(part.sourceId)) return null
+        const located = locateQuote(part.sourceText, quote)
+        if (!located) return null
+        const offsets = combinedOffsets(spans, part.sourceId, located.text)
         if (offsets.start === null) return null
         return {
           source_id: part.sourceId,
-          source_name: part.sourceName,
+          source_name: shortSourceTitle(part.sourceName, part.sourceType, part.sourceText),
           source_type: part.sourceType,
-          quote,
-          locator: locatorForQuote(part.sourceText, quote),
+          quote: located.text,
+          locator: locatorForQuote(part.sourceText, located.text),
           char_start: offsets.start,
           char_end: offsets.end,
         }
@@ -515,12 +692,49 @@ export function mergeSourceAnalyses(sources: AnalysisSource[], parts: SourcePart
     }
   }
   const cross = detectCrossSourceContradictions(sources, spans, contradictions.length + 1)
+  const crossAdded: Contradiction[] = []
   for (const c of cross) {
     if (contradictions.some((existing) => existing.topic === c.topic && existing.quote_a === c.quote_a && existing.quote_b === c.quote_b)) continue
-    contradictions.push({ ...c, id: `c${contradictions.length + 1}` })
+    const added = { ...c, id: `c${contradictions.length + 1}` }
+    contradictions.push(added)
+    crossAdded.push(added)
   }
 
-  // Questions: dedupe and relink to merged items via quote/text.
+  // Cross-source conflicts must not stay Confirmed: mark the conflicting requirements Unclear.
+  const quoteContains = (a: string | null | undefined, b: string | null | undefined): boolean => {
+    const na = normText(a || '')
+    const nb = normText(b || '')
+    return Boolean(na && nb && (na.includes(nb) || nb.includes(na)))
+  }
+  for (const c of crossAdded) {
+    const conflictRefs = c.source_refs ?? []
+    if (new Set(conflictRefs.map((r) => r.source_id)).size < 2) continue
+    for (let index = 0; index < items.length; index += 1) {
+      const item = items[index]
+      if (item.status !== 'Confirmed') continue
+      const meta = metaOf(item)
+      const hay = `${item.category} ${item.text} ${meta.key ?? ''}`.toLowerCase()
+      const applies =
+        /budget/i.test(c.topic) ? meta.field === 'budget' || /budget|price|cost|\binr\b|₹|\$/.test(hay)
+          : /page/i.test(c.topic) ? meta.field === 'pages' || /\bpages?\b/.test(hay)
+            : /payment/i.test(c.topic) ? /payment|checkout|cash on delivery|\bcod\b|online/.test(hay)
+              : /deadline/i.test(c.topic) ? meta.field === 'deadline' || item.category === 'Deadline'
+                : /platform/i.test(c.topic) ? meta.field === 'technology'
+                  : false
+      if (!applies) continue
+      const linked = (item.source_refs ?? []).some((itemRef) =>
+        conflictRefs.some((ref) => ref.source_id === itemRef.source_id && quoteContains(itemRef.quote, ref.quote)),
+      )
+      if (!linked) continue
+      const downgraded = item as ItemMeta
+      downgraded.status = 'Unclear'
+      downgraded.field = null
+      downgraded.reason = `Conflicting evidence across sources about ${c.topic.toLowerCase()}. Resolve this contradiction before treating it as confirmed.`
+      downgraded.qkey = `conflict:${c.topic.toLowerCase()}`
+    }
+  }
+
+  // Questions: dedupe, drop resolved decisions, and relink to merged items via quote/text.
   const questions: ClarificationQuestion[] = []
   const quoteToItem = new Map<string, RequirementItem>()
   for (const item of items) {
@@ -539,11 +753,13 @@ export function mergeSourceAnalyses(sources: AnalysisSource[], parts: SourcePart
     }
     for (const raw of part.result.questions) {
       const linked = raw.linked_item_id ? oldToNew.get(raw.linked_item_id) ?? null : null
-      const existing = questions.find(
-        (q) =>
-          normText(q.question) === normText(raw.question) ||
-          similarity(q.question, raw.question) >= 0.8,
-      )
+      const rawFamily = questionFamily(raw)
+      const existing = questions.find((q) => {
+        if (q.qkey && raw.qkey && q.qkey === raw.qkey) return true
+        if (rawFamily.startsWith('conflict:')) return false
+        if (questionFamily(q) === rawFamily) return true
+        return normText(q.question) === normText(raw.question) || (!q.qkey && !raw.qkey && similarity(q.question, raw.question) >= 0.9)
+      })
       if (existing) {
         if (!existing.linked_item_id && linked) existing.linked_item_id = linked
         continue
@@ -552,9 +768,40 @@ export function mergeSourceAnalyses(sources: AnalysisSource[], parts: SourcePart
       questions.push(mapped)
     }
   }
-  questions.forEach((q, index) => {
+  for (const c of crossAdded) {
+    const qkey = `conflict:${c.topic.toLowerCase()}`
+    if (questions.some((q) => q.qkey === qkey)) continue
+    questions.push({
+      id: '',
+      qkey,
+      question: `Sources disagree about ${c.topic.toLowerCase()}: "${c.quote_a}" and "${c.quote_b}". Which is correct?`,
+      scope_impact: 3,
+      dependency_impact: 3,
+      rework_risk: 3,
+      priority_score: 9,
+      priority_label: 'High',
+      linked_item_id: null,
+    })
+  }
+  const unresolvedFamilies = new Set<string>()
+  for (const item of items) {
+    if (item.status === 'Confirmed') continue
+    unresolvedFamilies.add(unresolvedFamily(item))
+    if (item.status === 'Missing') {
+      const linked = metaOf(item).qkey || ''
+      if (linked) unresolvedFamilies.add(questionFamily({ qkey: linked, question: item.text }))
+    }
+  }
+  const filteredQuestions = questions.filter((q) => {
+    const qk = (q.qkey || '').toLowerCase()
+    if (qk.startsWith('conflict:') || qk.startsWith('ai:')) return true
+    if (qk.startsWith('vague:')) return true
+    return unresolvedFamilies.has(questionFamily(q))
+  })
+  filteredQuestions.forEach((q, index) => {
     q.id = `q${index + 1}`
   })
+  questions.splice(0, questions.length, ...filteredQuestions)
   void itemByText
 
   const counts: Record<string, number> = { Confirmed: 0, Unclear: 0, Missing: 0, Suggested: 0 }

@@ -10,12 +10,50 @@
     re: new RegExp('(^|[^\\w.])(' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+') + ')(?![\\w])', AMBIGUOUS_CASE.has(name) ? 'g' : 'gi')
   }));
 
+  function metadataRanges(text) {
+    const ranges = [];
+    const lines = text.split('\n');
+    let pos = 0;
+    let inHeaderBlock = true;
+    const HEADER = /\b(?:From|To|Cc|Bcc|Reply-To|Date|Sent|Subject):/i;
+    for (const line of lines) {
+      const start = pos;
+      const end = pos + line.length;
+      pos = end + 1;
+      const labels = (line.match(/\b(?:From|To|Cc|Bcc|Reply-To|Date|Sent|Subject):/gi) || []).length;
+      if (inHeaderBlock && labels > 0) {
+        ranges.push({ start, end });
+        continue;
+      }
+      if (inHeaderBlock && line.trim() === '') {
+        if (ranges.length > 0) inHeaderBlock = false;
+        continue;
+      }
+      if (inHeaderBlock && ranges.length > 0) {
+        if (HEADER.test(line)) {
+          ranges.push({ start, end });
+          continue;
+        }
+        inHeaderBlock = false;
+      } else if (inHeaderBlock && ranges.length === 0 && line.trim() !== '') {
+        inHeaderBlock = false;
+      }
+    }
+    const inline = /\b(?:From|To|Date|Sent|Subject):[^\n]*\b(?:From|To|Date|Sent|Subject):[^\n]*/gi;
+    let m;
+    while ((m = inline.exec(text)) !== null) ranges.push({ start: m.index, end: m.index + m[0].length });
+    return ranges;
+  }
+
   function makeCtx(text, opts) {
     opts = opts || {};
+    const meta = metadataRanges(text);
     const ctx = {
       text,
       w: U.work(text),
       sents: U.sentences(text),
+      metadata: meta,
+      inMetadata: (pos) => meta.some((r) => pos >= r.start && pos < r.end),
       claims: new U.Claims(),
       cands: [],
       industry: BR.industry ? BR.industry.detect(text, opts.industryOverride) : null,
@@ -40,6 +78,7 @@
       if (c.start != null) c.quote = text.slice(c.start, c.end);
       else c.quote = c.quote || null;
       c.value = c.value != null ? c.value : null;
+      if (c.start != null && ctx.inMetadata(c.start)) return c;
       ctx.cands.push(c);
       return c;
     };
@@ -75,6 +114,86 @@
     audienceGoalSuccess(ctx);
     constraintsAndExtras(ctx);
     if (BR.industry) BR.industry.extract(ctx);
+    paymentMethod(ctx);
+    explicitRequirements(ctx);
+  }
+
+  function paymentMethod(ctx) {
+    for (const sent of ctx.sents) {
+      const s = sent.start, e = sent.end;
+      if (ctx.inMetadata(s)) continue;
+      const raw = ctx.text.slice(s, e);
+      const codRe = /\b(?:cash\s+on\s+delivery|\bcod\b)\b/i;
+      const codHit = codRe.exec(raw);
+      if (codHit) {
+        const cs = s + codHit.index, ce = cs + codHit[0].length;
+        const negated = /\b(?:not\s+(?:allowed|accepted|supported|available)|no\s+(?:cash\s+on\s+delivery|cod)|(?:don'?t|do\s+not|won'?t|will\s+not)\s+(?:accept|allow|support|offer)\s+(?:cash\s+on\s+delivery|cod)|cash\s+on\s+delivery\s+is\s+not)\b/i.test(raw);
+        if (ctx.claims.free(cs, ce)) {
+          ctx.claims.add(cs, ce);
+          if (negated) {
+            ctx.add({ key: 'out:Payment method COD', field: 'constraints', status: 'Confirmed', category: 'Constraint', text: 'Payment method: Cash on delivery not accepted', value: 'No Cash on delivery', start: cs, end: ce });
+          } else {
+            ctx.add({ key: 'payment_method:cod', field: null, status: 'Confirmed', category: 'Feature', text: 'Payment method: Cash on delivery', value: 'Cash on delivery', start: cs, end: ce });
+          }
+        }
+      }
+      const onlineRe = /\b(?:online\s+(?:prepaid\s+)?payments?\s+(?:are|is)\s+the\s+only\s+accepted\s+(?:payment\s+)?method|online\s+prepaid\s+payments?\s+(?:only|only\s+accepted)|online[- ]only\s+(?:checkout|payments?)|online\s+payments?\s+only|only\s+online\s+payments?|prepaid[- ]only)\b/i;
+      const onlineHit = onlineRe.exec(raw);
+      if (onlineHit) {
+        const os = s + onlineHit.index, oe = os + onlineHit[0].length;
+        if (ctx.claims.free(os, oe)) {
+          ctx.claims.add(os, oe);
+          if (!ctx.hasKey('payment_method:online_only')) {
+            ctx.add({ key: 'payment_method:online_only', field: null, status: 'Confirmed', category: 'Constraint', text: 'Payment method: Online payments only', value: 'Online payments only', start: os, end: oe });
+          }
+        }
+      }
+    }
+  }
+
+  function explicitRequirements(ctx) {
+    const VAGUE_RES = V.VAGUE.map((v) => new RegExp(v.re.source, 'gi'));
+    const stop = new Set(['about', 'after', 'also', 'and', 'are', 'for', 'from', 'have', 'has', 'into', 'that', 'the', 'their', 'this', 'with', 'will', 'would', 'should', 'must', 'shall', 'need', 'needs', 'required', 'website', 'site', 'store', 'app', 'application', 'project', 'client', 'customer', 'customers', 'user', 'users', 'can', 'able', 'all', 'any', 'our', 'its', 'it', 'be', 'is', 'to', 'of', 'on', 'in', 'or', 'an', 'a', 'design', 'look', 'looks', 'looking', 'feel', 'feels', 'style', 'interface', 'appearance']);
+    const seenQuotes = new Set(ctx.cands.map((c) => (c.quote || '').toLowerCase().replace(/\s+/g, ' ').trim()).filter(Boolean));
+    for (let idx = 0; idx < ctx.sents.length; idx += 1) {
+      const sent = ctx.sents[idx];
+      let s = sent.start, e = sent.end;
+      // Join wrapped PDF lines ("The freelancer must provide all website\nproduct descriptions...").
+      while (idx + 1 < ctx.sents.length) {
+        const current = ctx.text.slice(s, e).trim();
+        const next = ctx.sents[idx + 1];
+        const gap = ctx.text.slice(e, next.start);
+        const continues = gap.includes('\n') && !/[.!?:;]$/.test(current) && /^[a-z(]/.test(next.text) && current.length < 300
+        if (!continues) break
+        e = next.end;
+        idx += 1;
+      }
+      if (ctx.inMetadata(s)) continue;
+      const raw = ctx.text.slice(s, e).trim();
+      if (raw.length < 18 || raw.length > 360) continue;
+      if (/^(?:subject|from|to|date|sent):/i.test(raw)) continue;
+      const obligation = /\b(?:must|shall|should|need(?:s)?\s+to|have\s+to|has\s+to|required(?:\s+to)?|is\s+required|are\s+required|requires?|will\s+need\s+to)\b/i.test(raw)
+        || (/\b(?:must|shall|should)\b/i.test(raw) && /\b(?:be\s+able\s+to|support|include|work\s+on|allow|provide)\b/i.test(raw));
+      if (!obligation) continue;
+      // Do not turn a purely vague sentence (for example "should be modern and fast") into a confirmed requirement.
+      let residual = raw;
+      VAGUE_RES.forEach((re) => { residual = residual.replace(re, ' '); });
+      const words = residual.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !stop.has(w));
+      if (words.length < 2) continue;
+      // Skip when the sentence is already covered by specific extracted facts.
+      let claimed = 0;
+      for (const span of ctx.claims.list) {
+        const os = Math.max(span[0], s), oe = Math.min(span[1], e);
+        if (oe > os) claimed += oe - os;
+      }
+      if (claimed / Math.max(raw.length, 1) > 0.78) continue;
+      const normQuote = raw.toLowerCase().replace(/\s+/g, ' ');
+      if (seenQuotes.has(normQuote)) continue;
+      seenQuotes.add(normQuote);
+      const text = raw.length > 260 ? raw.slice(0, 257).trimEnd() + '\u2026' : raw;
+      const category = /\b(?:must|shall|should)\s+be\b|\bwork\s+on\b|\bcompatible\b/i.test(raw) && !/\b(?:support|accept|allow|include|provide|add|update|place|browse|filter)\b/i.test(raw) ? 'Constraint' : 'Feature';
+      ctx.add({ key: 'explicit:' + s, field: null, status: 'Confirmed', category, text, value: null, start: s, end: e });
+    }
   }
 
   function deliverables(ctx) {
@@ -361,7 +480,7 @@
     });
   }
 
-  const RESP_NOUN = 'content|copy|copywriting|text|texts|images?|photos?|photography|videos?|logo|logos|branding|assets|product\\s+(?:data|descriptions|photos|images|information)|descriptions|translations?|hosting|domain(?:\\s+name)?|testing|deployment|design|mock-?ups?|wireframes?|training|documentation|maintenance|seo|data|api\\s+keys?|credentials|accounts?';
+  const RESP_NOUN = '(?:(?:website|site|store|online|existing|brand|product|e-?commerce|raw|final)\\s+)*(?:content|copy|copywriting|text|texts|images?|photos?|photography|videos?|logo|logos|branding|assets|data|descriptions?|translations?|hosting|domain(?:\\s+name)?|testing|deployment|design|mock-?ups?|wireframes?|training|documentation|maintenance|seo|api\\s+keys?|credentials|accounts?)';
   const RESP_VERB = 'provide|supply|send|write|give|deliver|prepare|create|handle|take\\s+care\\s+of|source|design|host|pay\\s+for|manage|do|own|buy|purchase|register|set\\s+up|shoot|translate|proofread|review|approve';
   const OWNER_CLIENT = "i|we|me|us|my\\s+team|our\\s+team|the\\s+client|client|ourselves|myself";
   const OWNER_BUILDER = 'you|your\\s+team|the\\s+(?:developer|freelancer|designer|agency|builder|contractor)|developer|freelancer|designer|agency|builder|contractor';
@@ -370,7 +489,7 @@
     return new RegExp('^(?:' + OWNER_CLIENT + ')$', 'i').test(o.trim()) ? 'Client' : 'Builder';
   }
   function normNoun(n) {
-    n = n.toLowerCase().replace(/\s+/g, ' ').replace(/^mock-?ups?$/, 'mockups');
+    n = n.toLowerCase().replace(/\s+/g, ' ').replace(/^(?:(?:website|site|store|online|existing|brand|e-?commerce|raw|final)\s+)+/, '').replace(/^mock-?ups?$/, 'mockups');
     if (/^(?:texts?|copy|copywriting)$/.test(n)) return 'text/copy';
     if (/^(?:images?|photos?|photography)$/.test(n)) return 'images';
     if (/^domain/.test(n)) return 'domain';
@@ -401,7 +520,14 @@
     hits.sort((a, b) => (b.e - b.s) - (a.e - a.s) || a.s - b.s);
     const seen = new Set();
     for (const h of hits) {
-      if (!ctx.claims.free(h.s, h.e)) continue;
+      if (!ctx.claims.free(h.s, h.e)) {
+        // Allow an ownership sentence to overlap a small feature word (for example "website").
+        const covered = ctx.claims.list.reduce((max, span) => {
+          const overlap = Math.min(h.e, span[1]) - Math.max(h.s, span[0]);
+          return overlap > 0 ? Math.max(max, overlap) : max;
+        }, 0);
+        if (covered >= (h.e - h.s) * 0.7) continue;
+      }
       ctx.claims.add(h.s, h.e);
       ctx.resp.push(h);
       const key = respKey(h.noun);
@@ -523,7 +649,7 @@
         addM('pages', 'Pages: which ones?', 'A page count is given but the pages are not named.', 'Scope');
       }
     }
-    const hasContentOwnership = has('content') || /\b(?:we\s+will\s+provide|we'll\s+provide|client\s+will\s+provide|will\s+supply|provide\s+product\s+images|product\s+images\s+and\s+descriptions)\b/i.test(ctx.w);
+    const hasContentOwnership = has('content') || /\b(?:we\s+will\s+provide|we'll\s+provide|client\s+will\s+provide|freelancer\s+must\s+provide|developer\s+will\s+provide|will\s+supply|provide\s+product\s+images|product\s+images\s+and\s+descriptions|product\s+descriptions\s+and\s+images)\b/i.test(ctx.w);
     if ((web || t === 'other') && !hasContentOwnership) addM('content', 'Content: who provides text, images and logo?', 'The request does not say who writes or supplies the content.', 'Responsibility');
     if ((web || app) && !has('technology')) addM('technology', 'Platform / technology: not stated', 'No platform (e.g. WordPress, Shopify, custom code) or tech stack is named.', 'Technology');
     if ((web || app) && !has('hosting')) addM('hosting', 'Hosting & domain: who provides them?', 'Hosting and domain name are not mentioned.', 'Responsibility');

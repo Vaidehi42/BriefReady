@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Check, Copy, Link2, Loader2, ShieldOff, Users, X } from 'lucide-react'
 import type { AnalyzeResponse } from '@/lib/api'
+import { questionStableId } from '@/lib/question-ids'
 import {
   createClientInvitation,
   loadProjectCollaborationBundle,
@@ -45,6 +46,8 @@ export function ShareWithClientModal({
   const [error, setError] = useState<string | null>(null)
   const [invitations, setInvitations] = useState<ClientInvitation[]>([])
   const [loadingInvites, setLoadingInvites] = useState(false)
+  const [publishedVersion, setPublishedVersion] = useState(versionNumber)
+  const [hasPublishedBrief, setHasPublishedBrief] = useState(false)
 
   useEffect(() => {
     if (!open) return
@@ -55,11 +58,19 @@ export function ShareWithClientModal({
     setSelectedQuestionIds(defaults)
     setInviteLink(null)
     setError(null)
+    setPublishedVersion(versionNumber)
+    setHasPublishedBrief(false)
 
     if (projectId && !isDemo) {
       setLoadingInvites(true)
       void loadProjectCollaborationBundle(projectId)
-        .then((bundle) => setInvitations(bundle.invitations))
+        .then((bundle) => {
+          setInvitations(bundle.invitations)
+          const latestVersion = bundle.briefs.reduce((max, b) => Math.max(max, b.versionNumber), 0)
+          setHasPublishedBrief(bundle.briefs.length > 0)
+          // Publishing creates a new immutable snapshot. Never reuse an old version number.
+          setPublishedVersion(Math.max(versionNumber, latestVersion + 1))
+        })
         .catch(() => setInvitations([]))
         .finally(() => setLoadingInvites(false))
     }
@@ -85,7 +96,7 @@ export function ShareWithClientModal({
       const sharedQuestions = (analysis.questions ?? [])
         .filter((q) => selectedQuestionIds[q.id])
         .map((q: any) => ({
-          id: q.id,
+          id: questionStableId(q),
           question: q.question,
           client_friendly: q.client_friendly || q.client_question || q.question,
           priority: q.priority || q.impact || 'medium',
@@ -95,7 +106,7 @@ export function ShareWithClientModal({
       const published = await publishClientBrief({
         projectId,
         ownerId,
-        versionNumber,
+        versionNumber: publishedVersion,
         title: projectName,
         objective: briefAny?.summary || briefAny?.objective || projectDescription,
         scopeSummary: (Array.isArray(briefAny?.in_scope) ? briefAny.in_scope.join(' • ') : briefAny?.scope) || projectDescription,
@@ -120,6 +131,8 @@ export function ShareWithClientModal({
       const origin = typeof window !== 'undefined' ? window.location.origin : ''
       setInviteLink(`${origin}/invite/${token}`)
       setInvitations((prev) => [invitation, ...prev])
+      setHasPublishedBrief(true)
+      setPublishedVersion(publishedVersion + 1)
       setClientEmail('')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to create client invitation.')
@@ -153,7 +166,7 @@ export function ShareWithClientModal({
           <div>
             <h2 className="text-base font-semibold">Share with Client</h2>
             <p className="text-xs text-muted-foreground">
-              {projectName} · Brief v{versionNumber}
+              {projectName} · {hasPublishedBrief ? `Next published snapshot: v${publishedVersion}` : `Publish brief v${publishedVersion}`}
             </p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close modal" className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground">
@@ -222,8 +235,13 @@ export function ShareWithClientModal({
               className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
             >
               {submitting ? <Loader2 className="size-3.5 animate-spin" /> : <Link2 className="size-3.5" />}
-              Publish Brief v{versionNumber} &amp; Generate Link
+              {hasPublishedBrief ? `Publish updated brief v${publishedVersion}` : `Publish Brief v${publishedVersion}`} &amp; Generate Link
             </button>
+            {hasPublishedBrief && (
+              <p className="text-[11px] leading-relaxed text-muted-foreground">
+                This creates a new active snapshot. Earlier published versions and client approvals stay unchanged.
+              </p>
+            )}
 
             {inviteLink && (
               <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 space-y-2">

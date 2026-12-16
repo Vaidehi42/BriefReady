@@ -94,15 +94,27 @@ export async function POST(request: Request) {
     return NextResponse.json(mergeSourceAnalyses(sources, parts))
   } catch (err) {
     if (err instanceof GeminiError && err.status === 503) {
+      const missingKey = /no gemini api key/i.test(err.message)
       return NextResponse.json(
-        { detail: 'Smart Analysis is unavailable: no Gemini API key is configured on the server. Use Offline Analysis.' },
+        {
+          detail: missingKey
+            ? 'Smart Analysis is unavailable: no Gemini API key is configured on the server. Use Offline Analysis.'
+            : 'Smart Analysis is temporarily unavailable after retries. Use Offline Analysis.',
+          fallback: true,
+        },
         { status: 503 },
       )
     }
     if (err instanceof GeminiError && err.status === 429) {
-      return NextResponse.json({ detail: 'Gemini rate limit reached. Wait a moment or use Offline Analysis.' }, { status: 429 })
+      return NextResponse.json(
+        { detail: 'Gemini rate limit reached after retries. Wait a moment or use Offline Analysis.', fallback: true },
+        { status: 429 },
+      )
     }
     const message = err instanceof Error ? err.message : 'Analysis failed.'
-    return NextResponse.json({ detail: `Smart Analysis failed (${message}). Use Offline Analysis instead.` }, { status: 502 })
+    return NextResponse.json(
+      { detail: `Smart Analysis failed (${message}). Use Offline Analysis instead.`, fallback: true },
+      { status: 503 },
+    )
   }
 }

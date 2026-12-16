@@ -92,7 +92,8 @@ function clean(parsed: unknown): AiCandidates {
 
 export async function extractCandidates(text: string, industryContext?: unknown): Promise<AiCandidates> {
   let lastError: unknown = null
-  for (let attempt = 1; attempt <= 2; attempt++) {
+  const maxAttempts = 2
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       const raw = await generateText({ system: SYSTEM_PROMPT, prompt: userPrompt(text, industryContext), json: true })
       return clean(firstJsonObject(raw))
@@ -100,6 +101,9 @@ export async function extractCandidates(text: string, industryContext?: unknown)
       // Missing key or rate limit will not fix itself on retry.
       if (err instanceof GeminiError && (err.status === 503 || err.status === 429)) throw err
       lastError = err
+      if (attempt < maxAttempts) {
+        await new Promise((resolve) => setTimeout(resolve, 250))
+      }
     }
   }
   throw lastError instanceof Error ? lastError : new Error('AI extraction failed.')

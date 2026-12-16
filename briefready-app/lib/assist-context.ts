@@ -1,5 +1,6 @@
 import type { AnalyzeResponse, Contradiction, RequirementItem } from './api'
 import type { ClarificationLogEntry, DeliverableEntry } from './export'
+import { GUIDE_TOPICS } from './user-guide-data'
 
 export interface AssistBuildInput {
   tab: string
@@ -64,6 +65,7 @@ export interface ProjectAssistPayload {
   deliverables: Array<{ label: string; checked: boolean; clientAccepted?: boolean; approvedCriteria?: number; openCriteria?: Array<{ text: string; satisfied: boolean; approved: boolean }> }>
   decisions?: Array<{ title: string; previousValue: string; currentValue: string; approvalStatus: string; author: string }>
   sources?: Array<{ id: string; name: string; type: string; excerpt: string }>
+  productGuide?: Array<{ slug: string; title: string; summary: string }>
   selectedRequirement: {
     id: string
     text: string
@@ -192,6 +194,14 @@ export function buildProjectAssistPayload(
       type: s.type,
       excerpt: s.content.slice(0, 500),
     })),
+    productGuide:
+      /\b(briefready|industry intelligence|how do i|how to|where is|where can|what is|what does|explain|guide|tab|studio|portal|report)\b/i.test(ctx.pendingQuestion ?? '')
+        ? GUIDE_TOPICS.map((topic) => ({
+            slug: topic.slug,
+            title: topic.title,
+            summary: `${topic.whyItExists ?? ''} ${topic.paragraphs[0] ?? ''}`.trim().slice(0, 240),
+          }))
+        : undefined,
     selectedRequirement: ctx.selectedItem
       ? {
           id: ctx.selectedItem.id,

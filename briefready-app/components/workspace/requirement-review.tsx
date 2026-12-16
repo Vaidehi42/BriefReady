@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import { StatusBadge } from '@/components/brand/status-badge'
 import { normalizeStatus, type Contradiction, type RequirementItem } from '@/lib/api'
+import { shortSourceTitle } from '@/lib/source-types'
 import { STATUS_META, STATUS_ORDER, type Status } from '@/lib/status'
 import { cn } from '@/lib/utils'
 
@@ -86,10 +87,10 @@ export function RequirementReview({
   )
   const sourceOptions = useMemo(() => {
     const map = new Map<string, string>()
-    for (const source of sources) map.set(source.id, source.name)
+    for (const source of sources) map.set(source.id, shortSourceTitle(source.name))
     for (const item of items) {
       for (const ref of item.source_refs ?? []) {
-        if (!map.has(ref.source_id)) map.set(ref.source_id, ref.source_name)
+        if (!map.has(ref.source_id)) map.set(ref.source_id, shortSourceTitle(ref.source_name, ref.source_type))
       }
     }
     return Array.from(map.entries()).map(([id, name]) => ({ id, name }))
@@ -181,7 +182,7 @@ export function RequirementReview({
             </select>
           </div>
 
-          <div className="requirement-review-scrollbar mt-2.5 flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Filter requirements by status">
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter requirements by status">
             <button
               type="button"
               onClick={() => setStatusFilter('all')}
@@ -276,16 +277,47 @@ export function RequirementReview({
                       <td className="px-2.5 py-2.5 sm:px-3"><span className="inline-flex max-w-full items-start gap-1.5 rounded-md border border-[#E3EAF2] bg-[#F7F9FC] px-2 py-1 text-[10px] font-medium leading-snug text-[#526984] dark:border-white/10 dark:bg-white/5 dark:text-slate-300"><Category category={item.category} /><span className="min-w-0 whitespace-normal break-words">{item.category}</span></span></td>
                       <td className="px-2.5 py-2.5 sm:px-3"><StatusBadge status={normalizeStatus(item.status)} /></td>
                       <td className="px-2.5 py-2.5 text-[11px] leading-snug text-[#647B94] sm:px-3 dark:text-slate-400">
-                        {item.source_quote ? <span className="line-clamp-2 italic text-[#405873] dark:text-slate-300">&ldquo;{item.source_quote}&rdquo;</span> : <span className="line-clamp-2">{item.reason || 'No supporting quotation provided.'}</span>}
-                        {(item.source_refs ?? []).length > 0 && (
-                          <span className="mt-1 flex flex-wrap gap-1">
-                            {(item.source_refs ?? []).map((ref, refIdx) => (
-                              <span key={`${ref.source_id}-${refIdx}`} className="rounded border border-[#DCE5F2] bg-[#F8FAFD] px-1.5 py-0.5 text-[9px] font-medium text-[#315C91] dark:border-white/10 dark:bg-white/5 dark:text-blue-200">
-                                {ref.source_name}{ref.locator ? ` · ${ref.locator}` : ''}
-                              </span>
-                            ))}
-                          </span>
-                        )}
+                        {(() => {
+                          const allRefs = item.source_refs ?? []
+                          const matching = sourceFilter === 'all' ? allRefs : allRefs.filter((ref) => ref.source_id === sourceFilter)
+                          const orderedRefs = [...matching, ...allRefs.filter((ref) => !matching.includes(ref))]
+                          const primary = orderedRefs[0]
+                          const displayQuote = primary?.quote ?? item.source_quote
+                          if (!displayQuote) {
+                            return <span className="line-clamp-2">{item.reason || 'No supporting quotation provided.'}</span>
+                          }
+                          return (
+                            <>
+                              <span className="line-clamp-2 italic text-[#405873] dark:text-slate-300">&ldquo;{displayQuote}&rdquo;</span>
+                              {primary && (
+                                <span className="mt-1 flex flex-wrap items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={(event) => { event.stopPropagation(); setSourceFilter(primary.source_id) }}
+                                    title={primary.locator ?? undefined}
+                                    className="inline-flex max-w-full items-center gap-1 rounded border border-[#DCE5F2] bg-[#F8FAFD] px-1.5 py-0.5 text-[9px] font-medium text-[#315C91] hover:bg-[#EAF2FF] dark:border-white/10 dark:bg-white/5 dark:text-blue-200"
+                                  >
+                                    <span className="truncate">{shortSourceTitle(primary.source_name, primary.source_type)}</span>
+                                    {primary.locator && <span className="shrink-0 text-[#71839A]">{primary.locator}</span>}
+                                  </button>
+                                  {orderedRefs.length > 1 && <span className="text-[9px] text-[#71839A]">+{orderedRefs.length - 1} source{orderedRefs.length - 1 === 1 ? '' : 's'}</span>}
+                                </span>
+                              )}
+                              <details className="mt-1.5" onClick={(event) => event.stopPropagation()}>
+                                <summary className="cursor-pointer select-none text-[10px] font-medium text-[#315C91] hover:underline dark:text-blue-300">View source context &rarr;</summary>
+                                <div className="mt-1.5 space-y-1.5 rounded-md border border-[#E3EAF2] bg-[#F8FAFD] p-2 dark:border-white/10 dark:bg-white/[0.025]">
+                                  {orderedRefs.length === 0 && <p className="whitespace-pre-wrap break-words text-[10px] italic text-[#405873] dark:text-slate-300">&ldquo;{displayQuote}&rdquo;</p>}
+                                  {orderedRefs.map((ref, refIdx) => (
+                                    <div key={`${ref.source_id}-${refIdx}`} className="space-y-0.5">
+                                      <p className="text-[10px] font-semibold text-[#315C91] dark:text-blue-200">{shortSourceTitle(ref.source_name, ref.source_type)}{ref.locator ? ` · ${ref.locator}` : ''}{sourceFilter !== 'all' && ref.source_id === sourceFilter ? ' · selected source' : ''}</p>
+                                      {ref.quote && <p className="whitespace-pre-wrap break-words text-[10px] italic leading-relaxed text-[#405873] dark:text-slate-300">&ldquo;{ref.quote}&rdquo;</p>}
+                                    </div>
+                                  ))}
+                                </div>
+                              </details>
+                            </>
+                          )
+                        })()}
                       </td>
                     </tr>
                   )

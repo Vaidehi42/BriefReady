@@ -101,7 +101,13 @@
       let status = AI_STATUS[String(raw.status_candidate || raw.status || '').toLowerCase().trim()] || 'Unclear';
       const loc = raw.source_quote ? U.findQuote(text, raw.source_quote) : null;
       // Rule engine already explains this exact part of the request: keep its item.
-      if (loc && ctx.cands.some((c) => c.start != null && U.overlaps(loc.start, loc.end, c.start, c.end))) return;
+      // Generic explicit sentences are allowed through so a specific AI item is not discarded.
+      const labelKey = label.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      if (loc && ctx.cands.some((c) => {
+        if (c.start == null || !U.overlaps(loc.start, loc.end, c.start, c.end)) return false;
+        if (!/^explicit:/.test(String(c.key || ''))) return true;
+        return String(c.text || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() === labelKey;
+      })) return;
       let key = 'ai:' + i;
       let field = null;
       let value = null;
@@ -171,6 +177,7 @@
       id: i.id, text: i.text, status: i.status, source_quote: i.source_quote, category: i.category, reason: i.reason || null,
       industry_id: i.industry_id || undefined,
       char_start: i.char_start, char_end: i.char_end,
+      key: i.key || null, qkey: i.qkey || null,
       field: i.field || null, value: i.value != null ? i.value : null, owner: i.owner || null, noun: i.noun || null, namedPage: !!i.namedPage
     }));
     const brief = BR.brief.build(text, items.map((i) => Object.assign({}, i)), questions, counts, industry);

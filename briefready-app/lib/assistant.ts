@@ -2,6 +2,7 @@ import type { AnalysisMode, AnalyzeResponse, Contradiction, RequirementItem } fr
 import { findRelevantItems } from './assist-context'
 import type { ClarificationLogEntry, DeliverableEntry } from './export'
 import type { DecisionRecord } from './workspace-data'
+import { GUIDE_TOPICS } from './user-guide-data'
 
 export interface AssistantContext {
   tab: string
@@ -129,6 +130,87 @@ function latestClarification(ctx: AssistantContext, ...keywords: string[]): Clar
     })
 }
 
+const GUIDE_TAB: Record<string, string> = {
+  introduction: 'overview',
+  'account-and-project-setup': 'projects',
+  'smart-vs-offline-mode': 'new-analysis',
+  overview: 'overview',
+  'requirement-labels': 'requirements',
+  'evidence-verification-gate': 'evidence',
+  'project-brief': 'brief',
+  deliverables: 'deliverables',
+  'clarification-questions': 'questions',
+  'client-collaboration': 'client-collaboration',
+  'client-portal': 'client-collaboration',
+  'project-readiness': 'readiness',
+  'industry-intelligence': 'industry',
+  'scope-changes': 'scope-changes',
+  'communication-studio': 'communication',
+  'report-studio': 'exports',
+  briefassist: 'overview',
+  'my-projects-and-version-history': 'history',
+  'worked-example': 'overview',
+  faq: 'overview',
+  'responsible-use-and-limitations': 'overview',
+}
+
+function guideReply(topic: (typeof GUIDE_TOPICS)[number]): Omit<AssistantMessage, 'id' | 'role'> & { matched?: boolean } {
+  const detail = [
+    topic.whyItExists ?? '',
+    ...topic.paragraphs.slice(0, 1),
+    ...(topic.steps?.length ? [`Steps: ${topic.steps.slice(0, 4).join(' ')}`] : []),
+    ...(topic.bullets?.length ? [topic.bullets.slice(0, 2).map((b) => `${b.label}: ${b.text}`).join(' ')] : []),
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .slice(0, 900)
+  const tab = GUIDE_TAB[topic.slug]
+  return {
+    matched: true,
+    text: `${topic.title}: ${detail}`,
+    action: tab
+      ? {
+          label: topic.slug === 'industry-intelligence' ? 'Open Industry Intelligence' : `Open ${topic.title}`,
+          tab,
+        }
+      : undefined,
+    mode: 'offline',
+  }
+}
+
+function answerProductGuide(question: string): ReturnType<typeof guideReply> | null {
+  const q = question.toLowerCase().replace(/[?]/g, ' ').replace(/\s+/g, ' ').trim()
+  if (q.includes('industry intelligence') || q.includes('industry insights')) {
+    const topic = GUIDE_TOPICS.find((t) => t.slug === 'industry-intelligence')
+    if (topic) {
+      return {
+        ...guideReply(topic),
+        text: `Industry Intelligence is in Project Intelligence in the workspace sidebar. It shows industry-specific checks, gaps and suggested best practices for the detected industry. Treat those suggestions as guidance, not confirmed client scope, and confirm them with the client before adding them to the brief. ${guideReply(topic).text}`.slice(0, 1100),
+      }
+    }
+  }
+  const exact = GUIDE_TOPICS.find((t) => q.includes(t.title.toLowerCase()))
+  const intent = /\b(how do i|how to|how does|where is|where can|where do|what is|what does|what are|explain|guide|help me|can i|should i|what should i|difference between)\b/.test(q)
+  if (!exact && !intent) return null
+  const tokens = q
+    .replace(/[^a-z0-9]+/g, ' ')
+    .split(/\s+/)
+    .filter((t) => t.length > 2 && !['the', 'and', 'for', 'how', 'what', 'where', 'does', 'with', 'use', 'using', 'can', 'should', 'this', 'that', 'briefready'].includes(t))
+  if (tokens.length === 0 && !exact) return null
+  const scored = GUIDE_TOPICS.map((topic) => {
+    const hay = `${topic.title} ${topic.slug.replace(/-/g, ' ')} ${topic.whyItExists ?? ''} ${topic.paragraphs.join(' ')}`.toLowerCase()
+    let score = exact?.slug === topic.slug ? 10 : 0
+    if (hay.includes(topic.title.toLowerCase()) && q.includes(topic.title.toLowerCase())) score += 6
+    for (const token of tokens) {
+      if (hay.includes(token)) score += 1
+    }
+    return { topic, score }
+  }).sort((a, b) => b.score - a.score)
+  const best = scored[0]
+  if (!best || best.score < 2) return null
+  return guideReply(best.topic)
+}
+
 export function answerOffline(
   question: string,
   ctx: AssistantContext,
@@ -151,6 +233,14 @@ export function answerOffline(
       action: item.status !== 'Confirmed' ? { label: 'Prepare Clarification Questions', tab: 'questions' } : undefined,
       mode: 'offline',
     }
+  }
+
+  const productIntent =
+    /\b(briefready|industry intelligence|industry insights|user guide|workspace|sidebar|client portal|offline mode|smart mode|deterministic)\b/.test(q) ||
+    /^(how do i|how to|where is|where can|where do i|what is|what does|explain)\b/.test(q.trim())
+  if (productIntent && !q.includes('why was this') && !q.includes('supporting evidence')) {
+    const productReply = answerProductGuide(q)
+    if (productReply) return productReply
   }
 
   if (looksLike(q, 'website or a web app', 'website or web app', 'site or an app', 'website vs')) {

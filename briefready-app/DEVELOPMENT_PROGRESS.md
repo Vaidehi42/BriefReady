@@ -50,10 +50,22 @@ Last updated: 2026-12-15
 - Demo mode rebuilds saved projects from local history and `workspace_data` on reload, and keeps the active project id in the URL. Refreshing or reopening a demo project restores sources, decisions, acceptance criteria and client acceptance.
 - PDF extraction is loaded as an external server package (`serverExternalPackages: ['pdfjs-dist', 'mammoth']`) so pdfjs-dist finds its worker file at runtime.
 
+## Final correction pass (bugs 01–13)
+- Extraction: metadata dates are classified as references, not deadlines; date context checks separate document/email/meeting/deadline mentions; payment method contradictions ignore negated COD and detect online-only wording; explicit obligations, payment methods, order confirmation, order history, discount codes, returns, product filtering, admin product management and customer accounts are captured; wrapped PDF lines join before extraction; duplicate sources are rejected by content fingerprint.
+- Evidence and multi-source: source references validate against source text, short source titles are used across Requirement Review, Evidence & Verify and Client Collaboration, source filters work, contradictory quotes show both sources, and cross-source conflicts create one question per family.
+- Client sync: published questions use stable IDs (`q:<qkey>` when available), responses match stable and legacy IDs, duplicate client submissions are blocked, accepted responses are final (repository guard and SQL migration `20261215000300_client_response_dedupe.sql`), accepted responses update the linked requirement, client evidence, contradiction resolution, Decision Log and clarification log; pending responses stay unreviewed until accepted. The portal shows the active snapshot version and Share with Client publishes a new snapshot version explicitly.
+- Readiness: missing and unclear decisions now block readiness; the readiness page separates documentation, development and client approval blockers and provides an Open final report action.
+- BriefAssist: answers product and Industry Intelligence questions from `lib/user-guide-data.ts`, includes the industry guide topic, and returns workspace navigation actions.
+- Smart Analysis: Gemini requests use bounded retries with backoff, working fallback model names and clear 503/429 responses; the Offline Analysis fallback button now reruns the analysis offline and stores the real `analysis_mode`.
+- Integrations: Gmail compose uses URLSearchParams encoding, handles long drafts with a short compose window plus full recipient/subject/body clipboard fallback, and Trello stores a per-project board URL with Copy deliverables & open board and clear manual-paste wording. No automatic email sending or Trello sync was added.
+- Console: removed the nested-button structure in Evidence & Verify and replaced browser `prompt()` source entry with an inline form, removing the reproduced dev error.
+
 ## Verification status
 - `npx tsc --noEmit`: passed.
-- `npm test`: 51 tests passed (31 existing + 14 feature-expansion tests + 6 persistence tests for real error messages, row serialization, workspace data, acceptance criteria and backward compatibility).
+- `npm test`: 61 tests passed (51 previous + 10 final-correction regression tests).
 - `npm run build`: passed.
+- BloomCart browser validation (real Chromium, local dev server): PDF + DOCX + pasted email analysed together in Offline mode; 55 requirements, 24 Confirmed, 7 contradictions, 8 Missing; Evidence & Verify showed 0 nested buttons and no console errors; readiness showed documentation/development/client approval blockers with the final report action; BriefAssist answered the Industry Intelligence question and navigated to the industry tab; Trello board URL saved and survived reload; long Gmail draft opened a short recipient/subject compose URL and copied the full recipient/subject/body draft.
+- Client Portal acceptance flow was verified through regression tests for stable IDs, idempotent requirement/evidence updates, conflict resolution and decision helpers. A live client-session browser acceptance run requires a signed-in Supabase owner/client pair and was not run in this session.
 - PDF extraction on the dev server: PDF, DOCX and EML sources extracted and analysed together in a real browser. The test run produced 24 requirements, 5 cross-source contradictions and 10/10 verified quotes.
 - Sidebar pages rendered in the browser: Source Library, Requirement Review, Decision Log, Dependency Map, Industry Intelligence, Integrations and Reports & Exports.
 - Decision Log: manual decision saved as Pending approval, edited, revision history recorded, restored after reload.

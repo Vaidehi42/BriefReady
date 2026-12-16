@@ -5,6 +5,7 @@ import { Check, Copy, Download, ExternalLink, Mail, MessageSquare, Pencil, Rotat
 import type { AnalyzeResponse, ClarificationQuestion } from '@/lib/api'
 import type { DemoSession } from '@/lib/auth-service'
 import type { ProjectMetadata } from '@/lib/project-meta'
+import { buildGmailComposeUrl } from '@/lib/integrations'
 import { cn } from '@/lib/utils'
 import { ToolbarButton } from './panel'
 
@@ -187,25 +188,69 @@ export function CommunicationStudio({
     setBody(draft.body)
   }
 
-  const handleCopy = async () => {
+  const draftText = () =>
+    [
+      recipient.trim() ? `To: ${recipient.trim()}` : '',
+      `Subject: ${subject}`,
+      '',
+      body,
+    ]
+      .filter((line, index, lines) => line !== '' || index === 2 || (index > 0 && lines[index - 1] !== ''))
+      .join('\n')
+
+  const writeClipboard = async (text: string): Promise<boolean> => {
     try {
-      await navigator.clipboard.writeText(`Subject: ${subject}\n\n${body}`)
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text)
+        return true
+      }
+    } catch {
+      // Fall through to the textarea copy fallback.
+    }
+    try {
+      const area = document.createElement('textarea')
+      area.value = text
+      area.setAttribute('readonly', '')
+      area.style.position = 'fixed'
+      area.style.opacity = '0'
+      document.body.appendChild(area)
+      area.select()
+      const ok = document.execCommand('copy')
+      document.body.removeChild(area)
+      return ok
+    } catch {
+      return false
+    }
+  }
+
+  const handleCopy = async () => {
+    const ok = await writeClipboard(draftText())
+    if (ok) {
       setCopied(true)
       setTimeout(() => setCopied(false), 1600)
-    } catch {
-      // ignore
+      setGmailNotice('Draft copied with recipient, subject, and body.')
+    } else {
+      setGmailNotice('Clipboard access is unavailable. Select the recipient, subject, and body manually or download the .txt draft.')
     }
   }
 
   const handleOpenGmail = async () => {
-    const url = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(recipient)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+    const url = buildGmailComposeUrl({ to: recipient.trim(), subject, body })
     if (url.length > 1800) {
-      await handleCopy()
-      setGmailNotice('Draft was copied to your clipboard because it exceeds Gmail URL length limits. Paste it into the opened Gmail window.')
-      window.open('https://mail.google.com/mail/?view=cm&fs=1', '_blank', 'noopener,noreferrer')
+      // Long drafts do not fit reliably in a Gmail compose URL. Open a short
+      // compose window with recipient and subject, then put the full draft on
+      // the clipboard so the user can paste the body manually.
+      const shortUrl = buildGmailComposeUrl({ to: recipient.trim(), subject, body: '' })
+      window.open(shortUrl, '_blank', 'noopener,noreferrer')
+      const copiedDraft = await writeClipboard(draftText())
+      setGmailNotice(
+        copiedDraft
+          ? 'This message is too long for a Gmail compose link. Gmail opened with the recipient and subject, and the full draft (recipient, subject, and body) was copied. Paste the body into Gmail and review it before sending. BriefReady never sends email automatically.'
+          : 'This message is too long for a Gmail compose link. Gmail opened with the recipient and subject, but clipboard access failed. Use Copy draft or Download .txt, then paste the body into Gmail.',
+      )
     } else {
-      setGmailNotice('Opened Gmail compose with your draft. Review and send manually—BriefReady never sends emails automatically.')
       window.open(url, '_blank', 'noopener,noreferrer')
+      setGmailNotice('Opened Gmail compose with the recipient, subject, and body. Review and send manually—BriefReady never sends emails automatically.')
     }
   }
 

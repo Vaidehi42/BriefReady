@@ -47,7 +47,17 @@ export async function extractPdf(buffer: Buffer): Promise<ExtractedDocument> {
         }
       }
       if (currentLine.trim()) lines.push(currentLine.trim())
-      const text = lines.filter(Boolean).join('\n').trim()
+      const joined: string[] = []
+      for (const rawLine of lines.map((line) => line.trim()).filter(Boolean)) {
+        const prev = joined[joined.length - 1]
+        const isWrapped = Boolean(prev) && !/[.!?:;]$/.test(prev) && /^[a-z(]/.test(rawLine) && !/^[•\-*]\s/.test(rawLine)
+        if (isWrapped) {
+          joined[joined.length - 1] = /[A-Za-z]-$/.test(prev) ? prev.slice(0, -1) + rawLine : `${prev} ${rawLine}`
+        } else {
+          joined.push(rawLine)
+        }
+      }
+      const text = joined.join('\n').trim()
       if (text) pages.push({ page: pageNumber, text })
     }
     await doc.destroy()
