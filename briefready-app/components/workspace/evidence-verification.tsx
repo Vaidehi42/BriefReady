@@ -294,7 +294,7 @@ export function EvidenceVerification({
             onClick={() => setMobilePane(id)}
             className={cn(
               'flex h-9 items-center justify-center gap-1.5 rounded-[5px] text-[13px] font-medium transition-colors',
-              mobilePane === id ? 'bg-navy text-primary-foreground' : 'text-muted-foreground',
+              mobilePane === id ? 'bg-[#0D1F36] text-white dark:bg-[#1D4ED8] dark:text-white' : 'text-muted-foreground',
             )}
           >
             <Icon className="size-3.5" aria-hidden="true" />
@@ -389,8 +389,10 @@ export function EvidenceVerification({
                 type="button"
                 onClick={() => setFilter('all')}
                 className={cn(
-                  'shrink-0 rounded-md border px-2 py-1 text-[10px] font-semibold transition-colors',
-                  filter === 'all' ? 'bg-navy text-primary-foreground' : 'text-muted-foreground hover:bg-ice',
+                  'shrink-0 rounded-md border px-2 py-1 text-[10px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B6BEA]',
+                  filter === 'all'
+                    ? 'border-[#0D1F36] bg-[#0D1F36] text-white dark:border-[#3B6BEA] dark:bg-[#1D4ED8] dark:text-white'
+                    : 'border-[#DCE5F2] bg-white text-muted-foreground hover:bg-[#F5F8FC] dark:border-white/10 dark:bg-card dark:hover:border-white/20 dark:hover:bg-white/5',
                 )}
               >
                 All ({items.length})
@@ -401,8 +403,10 @@ export function EvidenceVerification({
                   type="button"
                   onClick={() => setFilter(s)}
                   className={cn(
-                    'shrink-0 rounded-md border px-2 py-1 text-[10px] font-semibold transition-colors',
-                  filter === s ? 'border-[#0D1F36] bg-[#0D1F36] text-white' : 'border-[#DCE5F2] bg-white text-muted-foreground hover:bg-[#F5F8FC] dark:border-white/10 dark:bg-card',
+                    'shrink-0 rounded-md border px-2 py-1 text-[10px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B6BEA]',
+                    filter === s
+                      ? 'border-[#0D1F36] bg-[#0D1F36] text-white dark:border-[#3B6BEA] dark:bg-[#1D4ED8] dark:text-white'
+                      : 'border-[#DCE5F2] bg-white text-muted-foreground hover:bg-[#F5F8FC] dark:border-white/10 dark:bg-card dark:hover:border-white/20 dark:hover:bg-white/5',
                   )}
                 >
                   {STATUS_META[s].label} ({items.filter((item) => normalizeStatus(item.status) === s).length})
@@ -412,9 +416,9 @@ export function EvidenceVerification({
                 type="button"
                 onClick={() => setFilter('contradictions')}
                 className={cn(
-                  'shrink-0 rounded-md border px-2 py-1 text-[10px] font-semibold transition-colors',
+                  'shrink-0 rounded-md border px-2 py-1 text-[10px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B6BEA]',
                   filter === 'contradictions'
-                    ? 'border-purple-700 bg-purple-700 text-white'
+                    ? 'border-purple-700 bg-purple-700 text-white dark:border-[#3B6BEA] dark:bg-[#1D4ED8] dark:text-white'
                     : 'border-purple-200 bg-purple-50/70 text-purple-800 hover:bg-purple-100 dark:border-purple-400/20 dark:bg-purple-400/10 dark:text-purple-200 dark:hover:bg-purple-400/15',
                 )}
               >
