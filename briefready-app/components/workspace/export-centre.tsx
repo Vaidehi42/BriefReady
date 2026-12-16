@@ -150,7 +150,7 @@ export function ExportCentre({
 
       {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" aria-label="Report type" className="inline-flex flex-wrap rounded-md border border-[#E2E8F0] bg-white p-0.5">
+        <div role="tablist" aria-label="Report type" className="inline-flex flex-wrap rounded-md border border-[#E2E8F0] bg-white p-0.5 dark:border-[#1F2D44] dark:bg-[#111C2E]">
           {(
             [
               ['client', 'Client-facing brief'],
@@ -167,7 +167,7 @@ export function ExportCentre({
               onClick={() => setReportType(id)}
               className={cn(
                 'inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors',
-                reportType === id ? 'bg-[#0B1F3A] text-white' : 'text-[#64748B] hover:text-[#0F172A]',
+                reportType === id ? 'bg-[#0B1F3A] text-white dark:bg-[#1D4ED8]' : 'text-[#64748B] hover:text-[#0F172A] dark:text-[#8EA0B8] dark:hover:text-[#E6EDF7]',
               )}
             >
               <FileCheck2 className="size-3.5" aria-hidden="true" />
@@ -177,7 +177,11 @@ export function ExportCentre({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <ToolbarButton variant="primary" onClick={handleDownloadPdf}>
+          <ToolbarButton
+            variant="primary"
+            onClick={handleDownloadPdf}
+            className="bg-[#1D4ED8] text-white hover:bg-[#1E40AF] dark:bg-[#1D4ED8] dark:hover:bg-[#1E40AF]"
+          >
             <Download className="size-3.5" aria-hidden="true" />
             Download PDF
           </ToolbarButton>
@@ -204,8 +208,8 @@ export function ExportCentre({
       <p className="text-[11px] text-muted-foreground">DOCX exports include the brief, requirements, questions, deliverables with approved acceptance criteria, and approved decisions. Internal notes are excluded unless the Evidence report is selected.</p>
 
       {/* Section Customisation */}
-      <div className="flex flex-wrap items-center gap-4 rounded-lg border border-[#E2E8F0] bg-white px-4 py-2.5 text-xs text-[#0F172A]">
-        <span className="font-medium text-[#64748B]">Include:</span>
+      <div className="flex flex-wrap items-center gap-4 rounded-lg border border-[#E2E8F0] bg-white px-4 py-2.5 text-xs text-[#0F172A] dark:border-[#1F2D44] dark:bg-[#111C2E] dark:text-[#E6EDF7]">
+        <span className="font-medium text-[#64748B] dark:text-[#8EA0B8]">Include:</span>
         {(
           [
             ['includeOverview', 'Overview'],
@@ -227,7 +231,7 @@ export function ExportCentre({
       </div>
 
       {/* Formatted A4 Business Document Preview */}
-      <div className="rounded-lg bg-[#F1F5F9] p-4 md:p-8">
+      <div className="rounded-lg bg-[#F1F5F9] p-4 dark:bg-[#0B1424] md:p-8">
         <article className="mx-auto max-w-[780px] overflow-hidden rounded-md border border-[#E2E8F0] bg-white shadow-sm">
           {/* Navy Document Header */}
           <header className="bg-[#0B1F3A] px-8 py-6 text-white">

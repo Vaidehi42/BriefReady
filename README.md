@@ -81,6 +81,8 @@ BriefReady/
 | `POST` | `/api/assist` | `{ "question": "...", "context": {...} }` | `{ "answer": "...", "mode": "ai" }` |
 | `GET` | `/api/health` | | `{ "status": "ok", "modes": { "deterministic": true, "ai": true } }` |
 
+> **Rate limit:** `/api/analyze` (AI-assisted mode) is capped at **10 requests/minute per client**. Repeated requests beyond that return `429` with `"Gemini rate limit reached. Wait a moment or use Offline Analysis."` — this is expected throttling, not a crash. Offline Analysis has no such limit since it runs entirely in the browser.
+
 ## Prerequisites
 - **Node.js** 20+ and **npm**
 
@@ -102,6 +104,22 @@ Check the backend at `http://localhost:3000/api/health`.
 
 ## Current Implementation Status & Limitations
 - **Working:** Offline in-browser analysis, server-side Smart Analysis via `/api/analyze` (Gemini + Evidence Gate), `/api/assist` chat, `/api/health`, Evidence & Verify, Clarification Questions, Editable Brief, Deliverables Checklist, Scope Changes, A4 PDF Export, Client Communication Studio, BriefAssist, and Demo My Projects / Profile UI.
+- **Known limits (not blocking core workflow):** Scanned PDFs are rejected — no OCR. PDFs over 10 MB are rejected. Generated DOCX exports were verified via ZIP integrity and `mammoth` text extraction, not opened in Microsoft Word. The PDF viewer rendered correctly on export but appeared dark in one screenshot during testing, so visual rendering there is flagged as unconfirmed rather than failing. `/api/analyze` is rate-limited to 10 requests/minute (see API table above).
+
+## Round 2 → Round 3: The Three Committed Improvements
+This round is graded against the three improvements named at Round 2. All three are implemented end to end, with persistence (not UI stubs):
+
+1. **Client-reply loop + audit trail** → **Decision Log** + **Client Collaboration** (Phase 3 below): every accepted clarification, resolved contradiction, or approved scope change creates a decision record with previous/current values, linked requirements, source references, approval status, and full revision history.
+2. **Project-type-aware decision packs** → **Industry Intelligence** (Phase 5 below): detects the project's industry, shows the rationale, and generates specialized questions, deliverables, and best-practice suggestions tailored to that industry.
+3. **Shareable client-review link with export** → passwordless **Client Portal** (`/invite/[token]`) + share modal + **DOCX/PDF export** (Phase 6 below): clients can review and respond without an account, and the brief exports to editable DOCX or A4 PDF.
+
+## Roadmap / Future Development
+- **OCR for scanned PDFs** — current extraction requires a text layer; OCR would remove that restriction.
+- **Open DOCX exports in Microsoft Word** to confirm formatting fidelity beyond the current ZIP/mammoth verification, and resolve the PDF-viewer dark-render issue seen in one test screenshot.
+- **Raise or make configurable the `/api/analyze` rate limit** for teams running high-volume Smart Analysis, with clearer in-app messaging when the limit is hit.
+- **Support PDFs over 10 MB** via chunked/streamed extraction.
+- **End-to-end client-session browser testing** for the passwordless portal, beyond the existing code-path verification.
+- **True external sync** for the Integrations page (Gmail/Docs/Notion/Trello currently use compose-link and copy-to-clipboard handoffs, not live API sync).
 
 ## AI and tools used
 

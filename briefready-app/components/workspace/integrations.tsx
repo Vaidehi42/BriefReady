@@ -13,6 +13,9 @@ import {
 import type { DecisionRecord } from '@/lib/workspace-data'
 import { cn } from '@/lib/utils'
 
+const primaryActionClass =
+  'inline-flex h-8 items-center gap-1.5 rounded-md bg-[#1D4ED8] px-3 text-xs font-medium text-white hover:bg-[#1E40AF]'
+
 export function IntegrationsPage({
   analysis,
   projectName,
@@ -157,7 +160,7 @@ export function IntegrationsPage({
             href={gmailUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-md bg-[#1D4ED8] px-3 text-xs font-medium text-white hover:bg-[#1E40AF]"
+            className={cn('mt-2', primaryActionClass)}
           >
             <ExternalLink className="size-3.5" aria-hidden="true" /> Open Gmail draft
           </a>
@@ -178,7 +181,7 @@ export function IntegrationsPage({
             const ok = await copyText('gdocs', markdown)
             if (ok) window.open('https://docs.new', '_blank', 'noopener,noreferrer')
           }}
-          className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-md bg-[#1D4ED8] px-3 text-xs font-medium text-white hover:bg-[#1E40AF]"
+          className={cn('mt-2', primaryActionClass)}
         >
           <ExternalLink className="size-3.5" aria-hidden="true" /> Copy and open new doc
         </button>
@@ -196,7 +199,7 @@ export function IntegrationsPage({
           href="https://www.notion.so/new"
           target="_blank"
           rel="noopener noreferrer"
-          className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-xs font-medium text-foreground hover:bg-accent"
+          className={cn('mt-2', primaryActionClass)}
         >
           <ExternalLink className="size-3.5" aria-hidden="true" /> Open new Notion page
         </a>
@@ -278,7 +281,7 @@ export function IntegrationsPage({
                 <h2 className="text-sm font-semibold text-foreground">{card.title}</h2>
               </div>
               <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{card.description}</p>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
+              <div className="mt-auto flex flex-wrap items-center gap-2 pt-3">
                 <button
                   type="button"
                   onClick={() => void card.copy()}

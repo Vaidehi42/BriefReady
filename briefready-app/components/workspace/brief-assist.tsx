@@ -127,7 +127,7 @@ export function BriefAssist({
         type="button"
         onClick={() => onOpenChange(true)}
         aria-label="Open BriefAssist"
-        className="fixed bottom-5 right-5 z-40 inline-flex h-11 items-center gap-2 rounded-full bg-navy px-4 text-xs font-medium text-white shadow-paper transition-transform hover:scale-[1.02] hover:bg-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        className="fixed bottom-5 right-5 z-40 inline-flex h-11 items-center gap-2 rounded-full bg-[#0B1F3A] px-4 text-xs font-medium text-white shadow-lg transition-transform hover:scale-[1.02] hover:bg-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border dark:border-[#1F2D44] dark:bg-[#111C2E] dark:hover:bg-[#162338]"
       >
         <MessageSquare className="size-4" aria-hidden="true" />
         <span>BriefAssist</span>
@@ -143,7 +143,7 @@ export function BriefAssist({
         expanded ? 'h-[min(78svh,640px)] w-[min(92vw,520px)]' : 'h-[min(70svh,520px)] w-[min(92vw,400px)]',
       )}
     >
-      <header className="flex items-center justify-between gap-2 bg-navy px-4 py-3 text-white">
+      <header className="flex items-center justify-between gap-2 bg-[#0B1F3A] px-4 py-3 text-white dark:border-b dark:border-[#1F2D44] dark:bg-[#111C2E]">
         <div className="min-w-0">
           <h2 className="text-sm font-semibold leading-tight">BriefAssist</h2>
           <p className="truncate text-[11px] text-white/70">
