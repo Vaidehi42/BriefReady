@@ -13,8 +13,12 @@ export async function POST(request: Request) {
   if (!rl.allowed) {
     return NextResponse.json(
       { detail: `Too many requests. Please try again in ${rl.retryAfterSec}s.` },
-      { status: 429 },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSec) } },
     )
+  }
+  const declared = Number(request.headers.get('content-length') ?? 0)
+  if (declared > MAX_BYTES + 100_000) {
+    return NextResponse.json({ detail: 'This file is larger than 4 MB.' }, { status: 413 })
   }
   let form: FormData
   try {
