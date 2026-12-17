@@ -294,3 +294,9 @@ test('GlowCart named pages, content ownership, and deferred multilingual are not
   assert.ok(!res.items.some((m) => m.status === 'Missing' && m.key === 'content'))
   assert.ok(!res.items.some((m) => m.status === 'Missing' && m.key === 'languages'))
 })
+
+test('negation stops at positive-intent words: Without a logo we still need an online store', () => {
+  const res = pipeline.analyze('Without a logo we still need an online store.')
+  assert.ok(res.items.some((i) => i.status === 'Confirmed' && i.value === 'E-commerce store'))
+  assert.ok(!res.items.some((i) => i.status === 'Confirmed' && i.text === 'Not wanted: E-commerce store'))
+})

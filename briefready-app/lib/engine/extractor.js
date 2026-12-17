@@ -99,7 +99,7 @@
     const sent = ctx.sentOf(s);
     const from = Math.max(sent.start, s - 42);
     const seg = ctx.w.slice(from, s);
-    const m = V.NEGATION_BEFORE.exec(seg);
+    const m = V.isNegatedBefore(seg);
     return m ? from + m.index : -1;
   }
 

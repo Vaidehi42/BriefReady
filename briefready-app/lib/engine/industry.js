@@ -86,7 +86,7 @@
     const window = text.slice(Math.max(0, start - 42), start);
     const cut = Math.max(window.lastIndexOf('.'), window.lastIndexOf(';'), window.lastIndexOf('\n'));
     const clause = cut >= 0 ? window.slice(cut + 1) : window;
-    return BR.vocab.NEGATION_BEFORE.test(clause);
+    return Boolean(BR.vocab.isNegatedBefore(clause));
   }
 
   function firstPositive(patterns, text) {

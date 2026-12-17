@@ -58,7 +58,22 @@
     { re: /\bfaq\b/gi, label: 'FAQ' }
   ];
 
-  const NEGATION_BEFORE = /\b(?:no|not|without|never|exclude|excluding|skip|avoid|drop|omit|forget|(?:don|doesn|didn|won|wouldn|shouldn|couldn|mustn|isn|aren)'?t|can'?t|(?:do(?:es)?|will|would|should|could|can|must)\s+not|cannot|leave\s+out|rule\s+out|instead\s+of|rather\s+than|nothing\s+like)\b[^.;,\n]{0,28}$/i;
+  const NEGATION_BEFORE = /\b((?:no|not|without|never|exclude|excluding|skip|avoid|drop|omit|forget|(?:don|doesn|didn|won|wouldn|shouldn|couldn|mustn|isn|aren)'?t|can'?t|(?:do(?:es)?|will|would|should|could|can|must)\s+not|cannot|leave\s+out|rule\s+out|instead\s+of|rather\s+than|nothing\s+like))\b([^.;,\n]{0,28})$/i;
+  const POSITIVE_INTENT_BREAK = /\b(?:need|want|require|must|should|but|however|still|also|so)\b/i;
+  const AUX_NEGATION = /^(?:(?:don|doesn|didn|won|wouldn|shouldn|couldn|mustn|isn|aren)'?t|can'?t|(?:do(?:es)?|will|would|should|could|can|must)\s+not|cannot)$/i;
+  function isNegatedBefore(slice) {
+    const m = NEGATION_BEFORE.exec(slice);
+    if (!m) return null;
+    const negWord = m[1];
+    const tail = m[2] || '';
+    if (POSITIVE_INTENT_BREAK.test(tail)) {
+      if (AUX_NEGATION.test(negWord) && /^\s+(?:need|want|require|must|should)\b/i.test(tail)) {
+        return m;
+      }
+      return null;
+    }
+    return m;
+  }
 
   const TECH = [
     'WordPress', 'WooCommerce', 'Shopify', 'Wix', 'Squarespace', 'Webflow', 'Magento', 'Drupal', 'Joomla',
@@ -116,5 +131,5 @@
     Deadline: () => 'What is the exact delivery date, and are there milestone dates before it?'
   };
 
-  BR.vocab = { DELIVERABLES, FEATURES, NEGATION_BEFORE, TECH, EXCLUSIVE_PLATFORMS, HOSTING_PROVIDERS, HOSTING_OWNED, HOSTING_MENTION, VAGUE, VAGUE_REASON, URGENCY_SOFT, RELATIVE, CAT_QUESTIONS };
+  BR.vocab = { DELIVERABLES, FEATURES, NEGATION_BEFORE, isNegatedBefore, TECH, EXCLUSIVE_PLATFORMS, HOSTING_PROVIDERS, HOSTING_OWNED, HOSTING_MENTION, VAGUE, VAGUE_REASON, URGENCY_SOFT, RELATIVE, CAT_QUESTIONS };
 })();
