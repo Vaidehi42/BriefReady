@@ -230,3 +230,13 @@ test('DOCX extraction reads paragraphs and rejects empty files', async () => {
 test('PDF extraction rejects corrupt files', async () => {
   await assert.rejects(() => extractPdf(Buffer.from('not a pdf')), ExtractionError)
 })
+
+test('POST /api/extract rejects files over 4 MB with 413', async () => {
+  const { POST } = await import('../app/api/extract/route.ts')
+  const big = new File([new Uint8Array(4 * 1024 * 1024 + 1)], 'big.pdf', { type: 'application/pdf' })
+  const form = new FormData()
+  form.set('file', big)
+  const req = new Request('http://localhost/api/extract', { method: 'POST', body: form })
+  const res = await POST(req)
+  assert.equal(res.status, 413)
+})

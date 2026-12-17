@@ -1,11 +1,21 @@
 import { NextResponse } from 'next/server'
 import { ExtractionError, extractDocx, extractPdf } from '@/server/extract-files'
+import { checkRateLimit } from '@/server/rate-limit'
 
 export const runtime = 'nodejs'
 
-const MAX_BYTES = 10 * 1024 * 1024
+const MAX_BYTES = 4 * 1024 * 1024
+const MAX_PDF_PAGES = 50
+const MAX_TEXT_CHARS = 60_000
 
 export async function POST(request: Request) {
+  const rl = checkRateLimit(request, 'extract', 5, 60_000)
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { detail: `Too many requests. Please try again in ${rl.retryAfterSec}s.` },
+      { status: 429 },
+    )
+  }
   let form: FormData
   try {
     form = await request.formData()
@@ -20,7 +30,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ detail: 'This file is empty.' }, { status: 422 })
   }
   if (file.size > MAX_BYTES) {
-    return NextResponse.json({ detail: 'This file is larger than 10 MB.' }, { status: 413 })
+    return NextResponse.json({ detail: 'This file is larger than 4 MB.' }, { status: 413 })
   }
   const lower = file.name.toLowerCase()
   if (!lower.endsWith('.pdf') && !lower.endsWith('.docx')) {
@@ -35,6 +45,18 @@ export async function POST(request: Request) {
       return NextResponse.json({ detail: 'This file is corrupt or too small to read.' }, { status: 422 })
     }
     const extracted = lower.endsWith('.pdf') ? await extractPdf(buffer) : await extractDocx(buffer)
+    if (lower.endsWith('.pdf') && extracted.pages.length > MAX_PDF_PAGES) {
+      return NextResponse.json(
+        { detail: `This PDF has ${extracted.pages.length} pages (maximum ${MAX_PDF_PAGES}).` },
+        { status: 422 },
+      )
+    }
+    if (extracted.content.length > MAX_TEXT_CHARS) {
+      return NextResponse.json(
+        { detail: `Extracted text exceeds ${MAX_TEXT_CHARS.toLocaleString()} characters.` },
+        { status: 422 },
+      )
+    }
     return NextResponse.json({
       type: extracted.type,
       name: file.name,
