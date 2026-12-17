@@ -653,6 +653,20 @@
     if ((web || t === 'other') && !hasContentOwnership) addM('content', 'Content: who provides text, images and logo?', 'The request does not say who writes or supplies the content.', 'Responsibility');
     if ((web || app) && !has('technology')) addM('technology', 'Platform / technology: not stated', 'No platform (e.g. WordPress, Shopify, custom code) or tech stack is named.', 'Technology');
     if ((web || app) && !has('hosting')) addM('hosting', 'Hosting & domain: who provides them?', 'Hosting and domain name are not mentioned.', 'Responsibility');
+    const relDeadline = /\b(?:deadline\s+is\s+|within\s+|in\s+)(\d+\s+(?:days?|weeks?|months?))\b/i.exec(ctx.w);
+    if (relDeadline && !ctx.has((c) => c.category === 'Deadline' && c.text.startsWith('Timeframe:'))) {
+      ctx.add({
+        category: 'Deadline',
+        status: 'Unclear',
+        key: 'deadline',
+        text: 'Timeframe: ' + relDeadline[1] + ' (start date to be confirmed)',
+        value: relDeadline[1],
+        source_quote: relDeadline[0].trim(),
+        char_start: relDeadline.index,
+        char_end: relDeadline.index + relDeadline[0].trim().length,
+        reason: 'Relative timeframe without a confirmed start date.',
+      });
+    }
     if (!ctx.has((c) => c.category === 'Deadline')) addM('deadline', 'Deadline: no date or timeframe', 'No delivery date, timeframe or milestone appears in the request.', 'Deadline');
     if (!ctx.has((c) => c.category === 'Budget')) addM('budget', 'Budget: not stated', 'No amount, range or budget limit appears in the request.', 'Budget');
     if (!has('audience')) addM('audience', 'Target users: not stated', 'The request does not say who will use the result.', 'Audience');

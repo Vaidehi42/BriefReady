@@ -300,3 +300,15 @@ test('negation stops at positive-intent words: Without a logo we still need an o
   assert.ok(res.items.some((i) => i.status === 'Confirmed' && i.value === 'E-commerce store'))
   assert.ok(!res.items.some((i) => i.status === 'Confirmed' && i.text === 'Not wanted: E-commerce store'))
 })
+
+test('relative deadlines produce Unclear Timeframe and do not emit Missing: Deadline', () => {
+  for (const [text, expected] of [
+    ['The deadline is 30 days.', 'Timeframe: 30 days (start date to be confirmed)'],
+    ['We need it within 3 weeks.', 'Timeframe: 3 weeks (start date to be confirmed)'],
+    ['Launch in 2 months.', 'Timeframe: 2 months (start date to be confirmed)'],
+  ]) {
+    const res = pipeline.analyze(text)
+    assert.ok(res.items.some((i) => i.status === 'Unclear' && i.text === expected), `Expected ${expected} for "${text}"`)
+    assert.ok(!res.items.some((i) => i.status === 'Missing' && i.key === 'deadline'), `Did not expect Missing: Deadline for "${text}"`)
+  }
+})
