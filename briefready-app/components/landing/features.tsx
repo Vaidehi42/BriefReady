@@ -10,7 +10,7 @@ const FEATURES = [
   { icon: MessageSquareText, title: 'Prioritised questions', body: 'Scored by scope impact, dependency impact and rework risk.' },
   { icon: FileText, title: 'Editable structured brief', body: 'Edit locally. Manual edits are marked and never promoted to Confirmed.' },
   { icon: ListChecks, title: 'Deliverables checklist', body: 'Track deliverables returned by the analysis in your browser session.' },
-  { icon: Download, title: 'Markdown export', body: 'Copy, download as Markdown or print to PDF from your browser.' },
+  { icon: Download, title: 'DOCX & PDF export', body: 'Copy, download as DOCX or PDF, or print from your browser.' },
 ]
 
 export function Features() {
